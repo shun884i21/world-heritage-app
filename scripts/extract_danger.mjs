@@ -1,5 +1,7 @@
 import fs from "node:fs";
-const dir = "C:/Users/shuns/OneDrive/デスクトップ/world-heritage-app/data";
+import path from "node:path";
+// フォルダを動かしても壊れないよう、このファイルの場所（scripts/）から data/ を辿る
+const dir = path.resolve(import.meta.dirname, "..", "data");
 const j = JSON.parse(fs.readFileSync(dir+"/danger_raw.json","utf8"));
 const wt = j.parse.wikitext;
 const start = wt.search(/==+\s*Current list\s*==+/);
