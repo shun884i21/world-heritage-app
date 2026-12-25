@@ -1,4 +1,4 @@
-// 依存なしで世界遺産アプリ用アイコンPNGを生成（緑背景＋地球儀）
+// 依存なしで世界遺産アプリ用アイコンPNGを生成（夜の紺地に点描の地球と、ひとつの灯り）。先に make_landgrid.mjs が必要
 import fs from "node:fs";
 import zlib from "node:zlib";
 import path from "node:path";
@@ -41,25 +41,50 @@ function png(size, draw) {
   return Buffer.concat([sig, chunk("IHDR", ihdr), chunk("IDAT", zlib.deflateSync(raw)), chunk("IEND", Buffer.alloc(0))]);
 }
 
+// 陸地マス（1度ごと）。アプリの世界地図と同じデータを使う
+const grid = JSON.parse(fs.readFileSync(path.resolve(import.meta.dirname, "..", "data", "landgrid.json"), "utf8"));
+const bits = Buffer.from(grid.bits, "base64");
+const isLand = (lat, lon) => {
+  const r = Math.floor(grid.lat1 - lat), c = Math.floor(lon + 180) % 360, n = r * grid.w + c;
+  return r >= 0 && r < grid.h && ((bits[n >> 3] >> (n & 7)) & 1) === 1;
+};
+
 function draw(size) {
-  const cx = size / 2, cy = size / 2, R = size * 0.34;
-  return (x, y) => {
-    // 背景：緑グラデ
-    const t = y / size;
-    let bg = [Math.round(31 + 0 * t), Math.round(111 - 30 * t), Math.round(84 - 25 * t), 255];
-    const dx = x - cx, dy = y - cy, dist = Math.hypot(dx, dy);
-    if (dist <= R) {
-      // 地球儀：海（青）＋大陸（金）を簡易ノイズで
-      const lat = dy / R, lon = dx / R;
-      const land = Math.sin(lon * 6 + lat * 3) + Math.cos(lat * 7 - lon * 2) + Math.sin((lon + lat) * 9);
-      if (land > 0.7) return [199, 154, 58, 255]; // 大陸=金
-      // 球の陰影
-      const sh = 1 - dist / R * 0.35;
-      return [Math.round(70 * sh), Math.round(120 * sh), Math.round(150 * sh), 255];
+  const c = size / 2, R = size * 0.37, rad = Math.PI / 180;
+  const lat0 = 24 * rad, lon0 = 112 * rad; // アジアを正面に
+  // 点の位置：緯度4.2度ごと、経度は間隔がそろうように
+  const dots = [];
+  for (let la = -84; la <= 84; la += 4.2) {
+    const step = 4.2 / Math.cos(la * rad);
+    for (let lo = -180; lo < 180; lo += step) {
+      if (!isLand(la, lo)) continue;
+      const p = la * rad, l = lo * rad - lon0;
+      const z = Math.sin(lat0) * Math.sin(p) + Math.cos(lat0) * Math.cos(p) * Math.cos(l);
+      if (z < 0.12) continue;
+      dots.push([c + R * Math.cos(p) * Math.sin(l), c - R * (Math.cos(lat0) * Math.sin(p) - Math.sin(lat0) * Math.cos(p) * Math.cos(l)), z]);
     }
-    // 地球の輪郭リング
-    if (dist <= R + size * 0.012) return [247, 240, 220, 255];
-    return bg;
+  }
+  const jp = 36 * rad, jl = 138 * rad - lon0;
+  const lx = c + R * Math.cos(jp) * Math.sin(jl), ly = c - R * (Math.cos(lat0) * Math.sin(jp) - Math.sin(lat0) * Math.cos(jp) * Math.cos(jl));
+  const mix = (a, b, t) => a.map((v, i) => v + (b[i] - v) * t);
+  const at = (x, y) => {
+    let col = [12, 20, 48];
+    const d = Math.hypot(x - c, y - c);
+    if (d < R * 1.06) col = mix(col, [31, 49, 110], 1 - Math.min(1, Math.max(0, (d - R * 1.04) / (R * 0.02))));
+    for (const [px, py, z] of dots) {
+      const r = R * 0.031 * (0.55 + 0.45 * z);
+      if (Math.abs(x - px) < r && Math.abs(y - py) < r && Math.hypot(x - px, y - py) < r) { col = mix(col, [214, 224, 252], 0.35 + 0.65 * z); break; }
+    }
+    const g = Math.hypot(x - lx, y - ly) / R;
+    col = mix(col, [255, 185, 56], 0.8 * Math.exp(-((g / 0.17) ** 2)));
+    if (g < 0.1) col = [255, 196, 84];
+    if (g < 0.05) col = [255, 238, 200];
+    return col;
+  };
+  return (x, y) => { // 3x3で平均して輪郭をなめらかに
+    const s = [0, 0, 0];
+    for (const a of [1, 3, 5]) for (const b of [1, 3, 5]) at(x + a / 6, y + b / 6).forEach((v, i) => { s[i] += v / 9; });
+    return [...s.map(Math.round), 255];
   };
 }
 

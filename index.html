@@ -3,82 +3,105 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
-  <meta name="theme-color" content="#1f6f54" />
+  <meta name="theme-color" content="#f4f6f8" media="(prefers-color-scheme: light)" />
+  <meta name="theme-color" content="#0a1022" media="(prefers-color-scheme: dark)" />
   <title>世界遺産ずかん</title>
   <link rel="manifest" href="manifest.webmanifest" />
   <link rel="apple-touch-icon" href="icons/icon-192.png" />
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Shippori+Mincho:wght@700&display=swap" />
   <link rel="stylesheet" href="css/style.css" />
 </head>
 <body>
-  <header class="app-header">
-    <h1>🌏 世界遺産ずかん</h1>
-    <p class="sub" id="headerSub">全 <span id="totalCount">—</span> 件を検索・閲覧</p>
-  </header>
+  <!-- アイコン（<use href="#i-…">で参照） -->
+  <svg width="0" height="0" style="position:absolute" aria-hidden="true">
+    <defs>
+      <symbol id="i-today" viewBox="0 0 24 24"><path d="M4 18.5h16M7 18.5a5 5 0 0 1 10 0M12 5v3.5M4.9 9.6l2.3 2.1M19.1 9.6l-2.3 2.1" /></symbol>
+      <symbol id="i-search" viewBox="0 0 24 24"><circle cx="10.8" cy="10.8" r="6.3" /><path d="m15.5 15.5 4.7 4.7" /></symbol>
+      <symbol id="i-record" viewBox="0 0 24 24"><path d="M9 4.5 3.5 6.7v13L9 17.5l6 2 5.500-2.200v-13L15 6.500zM9 4.500v13M15 6.500v13" /></symbol>
+      <symbol id="i-learn" viewBox="0 0 24 24"><path d="M12 6.500C10 5 7.300 4.500 3.500 4.500v13.500c3.800 0 6.500.5 8.500 2 2-1.500 4.700-2 8.500-2V4.500c-3.800 0-6.500.5-8.500 2zM12 6.500V20" /></symbol>
+      <symbol id="i-check" viewBox="0 0 24 24"><path d="m5 12.500 4.600 4.600L19 7.500" /></symbol>
+      <symbol id="i-mark" viewBox="0 0 24 24"><path d="M7 4.500h10v15l-5-3.800-5 3.800z" /></symbol>
+      <symbol id="i-close" viewBox="0 0 24 24"><path d="M6 6l12 12M18 6 6 18" /></symbol>
+      <symbol id="i-left" viewBox="0 0 24 24"><path d="m14.500 5.500-6.500 6.500 6.500 6.500" /></symbol>
+      <symbol id="i-right" viewBox="0 0 24 24"><path d="m9.500 5.500 6.500 6.500-6.500 6.500" /></symbol>
+    </defs>
+  </svg>
 
   <main id="main">
-    <!-- ===== 検索タブ ===== -->
-    <section id="tab-search" class="tab active">
-      <div class="search-box">
-        <span class="search-icon">🔍</span>
-        <input type="search" id="q" placeholder="遺産名・国名で検索…" autocomplete="off" />
-      </div>
+    <!-- ===== きょう ===== -->
+    <section id="tab-today" class="tab active" aria-label="きょう"></section>
 
-      <div class="filters">
-        <div class="chips-row" id="typeFilters">
-          <button class="chip" data-type="cultural">🏛 文化</button>
-          <button class="chip" data-type="natural">🌲 自然</button>
-          <button class="chip" data-type="mixed">🔆 複合</button>
+    <!-- ===== さがす ===== -->
+    <section id="tab-search" class="tab" aria-label="さがす">
+      <div class="search-head">
+        <div class="search-box">
+          <svg class="ic"><use href="#i-search" /></svg>
+          <input type="search" id="q" placeholder="遺産名・国名で検索" autocomplete="off" aria-label="遺産名・国名で検索" />
+        </div>
+        <div class="scroll-row" id="typeFilters">
+          <button class="chip" data-type="cultural">文化</button>
+          <button class="chip" data-type="natural">自然</button>
+          <button class="chip" data-type="mixed">複合</button>
           <span class="chip-sep"></span>
-          <button class="chip" id="dangerChip" data-danger="1">⚠️ 危機遺産</button>
-          <button class="chip" id="collectedChip" data-collected="1">✅ 閲覧済み</button>
-          <button class="chip" id="wishChip" data-wish="1">⭐ 行きたい</button>
-        </div>
-        <div class="selects-row">
-          <select id="regionSelect">
-            <option value="">地域すべて</option>
-          </select>
-          <select id="countrySelect">
-            <option value="">国すべて</option>
-          </select>
-          <select id="sortSelect">
-            <option value="name">名前順</option>
-            <option value="year_desc">登録新しい順</option>
-            <option value="year_asc">登録古い順</option>
-          </select>
-          <button class="reset-btn" id="resetBtn">クリア</button>
+          <button class="chip" id="unreadChip">まだ読んでいない</button>
+          <button class="chip" id="collectedChip">閲覧済み</button>
+          <button class="chip" id="wishChip">行きたい</button>
+          <button class="chip" id="dangerChip">危機遺産</button>
         </div>
       </div>
-
-      <p class="result-count"><span class="rc-pill"><b id="resultCount">0</b> 件ヒット</span></p>
+      <div class="scroll-row selects-row">
+        <select id="regionSelect" aria-label="地域"><option value="">地域すべて</option></select>
+        <select id="countrySelect" aria-label="国"><option value="">国すべて</option></select>
+        <select id="sortSelect" aria-label="並び順">
+          <option value="name">名前順</option>
+          <option value="year_desc">登録が新しい順</option>
+          <option value="year_asc">登録が古い順</option>
+        </select>
+        <button class="text-btn" id="resetBtn">条件をクリア</button>
+      </div>
+      <p class="result-count"><b id="resultCount">0</b> 件 <span>/ 全 <span id="totalCount">—</span> 件</span></p>
       <div id="list" class="card-grid"></div>
       <div id="sentinel"></div>
     </section>
 
-    <!-- ===== 統計・うんちくタブ ===== -->
-    <section id="tab-stats" class="tab">
-      <div id="statsContent"></div>
-    </section>
+    <!-- ===== 記録 ===== -->
+    <section id="tab-collection" class="tab" aria-label="記録"><div id="collectionContent"></div></section>
 
-    <!-- ===== コレクションタブ ===== -->
-    <section id="tab-collection" class="tab">
-      <div id="collectionContent"></div>
-    </section>
+    <!-- ===== まなぶ ===== -->
+    <section id="tab-stats" class="tab" aria-label="まなぶ"><div id="statsContent"></div></section>
   </main>
 
-  <!-- ===== 詳細モーダル ===== -->
-  <div id="detail" class="detail-overlay" hidden>
-    <div class="detail-card">
-      <button class="detail-close" id="detailClose" aria-label="閉じる">×</button>
+  <!-- ===== クイズ ===== -->
+  <div id="quiz" class="overlay" role="dialog" aria-modal="true" aria-label="クイズ" hidden>
+    <div class="sheet">
+      <button class="round-btn sheet-close" id="quizClose" aria-label="閉じる"><svg class="ic"><use href="#i-close" /></svg></button>
+      <div id="quizBody"></div>
+    </div>
+  </div>
+
+  <!-- ===== 詳細 ===== -->
+  <div id="detail" class="overlay" role="dialog" aria-modal="true" aria-label="遺産の詳細" hidden>
+    <div class="sheet">
+      <button class="round-btn sheet-close" id="detailClose" aria-label="閉じる"><svg class="ic"><use href="#i-close" /></svg></button>
       <div id="detailBody"></div>
     </div>
   </div>
 
+  <!-- ===== 灯りがともる演出 ／ お知らせ ===== -->
+  <div id="celebrate" class="celebrate" role="status" hidden></div>
+  <div id="toast" class="toast" role="status" hidden></div>
+
   <nav class="tabbar">
-    <button class="tabbtn active" data-tab="search"><span>🔍</span>さがす</button>
-    <button class="tabbtn" data-tab="stats"><span>📊</span>統計・うんちく</button>
-    <button class="tabbtn" data-tab="collection"><span>🏆</span>コレクション</button>
+    <button class="tabbtn active" data-tab="today"><svg class="ic"><use href="#i-today" /></svg>きょう</button>
+    <button class="tabbtn" data-tab="search"><svg class="ic"><use href="#i-search" /></svg>さがす</button>
+    <button class="tabbtn" data-tab="collection"><svg class="ic"><use href="#i-record" /></svg>記録</button>
+    <button class="tabbtn" data-tab="stats"><svg class="ic"><use href="#i-learn" /></svg>まなぶ</button>
   </nav>
 
+  <script src="js/map.js"></script>
+  <script src="js/daily.js"></script>
   <script src="js/app.js"></script>
 </body>
 </html>

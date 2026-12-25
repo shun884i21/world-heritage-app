@@ -1,6 +1,7 @@
 // Wikidataの生データを名寄せ・整形して sites.json を生成する
 import fs from "node:fs";
 import path from "node:path";
+import crypto from "node:crypto";
 
 const dataDir = path.resolve(import.meta.dirname, "..", "data");
 const raw = JSON.parse(fs.readFileSync(path.join(dataDir, "wikidata_raw.json"), "utf8"));
@@ -8,6 +9,18 @@ const rows = raw.results.bindings;
 
 // 現役の危機遺産リスト（UNESCO参照番号）。実在IDとの突合でノイズは自動除外される
 const dangerRefs = new Set(JSON.parse(fs.readFileSync(path.join(dataDir, "danger_refs.json"), "utf8")));
+
+// 写真の差し替え（id → Commonsのファイル名）。Wikidataに写真が無い・地図や紋章だった・元ファイルが消えたもの
+const imageOverride = JSON.parse(fs.readFileSync(path.join(dataDir, "image_override.json"), "utf8"));
+// 写真の実ファイル名と横幅（id → [ファイル名, 幅]）。Commons API で確認した値。無いIDは写真なし扱い
+const imageMeta = JSON.parse(fs.readFileSync(path.join(dataDir, "image_meta.json"), "utf8"));
+// サムネイルを直接指すための情報 [ファイル名, 幅, MD5の先頭2桁]（Commonsの保存先は MD5 で決まる）
+function photoInfo(id) {
+  if (!imageMeta[id]) return null;
+  const f = imageMeta[id][0].replace(/ /g, "_");
+  return [f, imageMeta[id][1], crypto.createHash("md5").update(f).digest("hex").slice(0, 2)];
+}
+const filePath = (f) => "http://commons.wikimedia.org/wiki/Special:FilePath/" + encodeURIComponent(f);
 
 const v = (b, k) => (b[k] && b[k].value) || "";
 
@@ -106,7 +119,8 @@ for (const [id, it] of byId) {
     danger: dangerRefs.has(parseInt(id, 10)),
     lat: coord ? coord.lat : null,
     lon: coord ? coord.lon : null,
-    image: it.image || null,
+    image: imageOverride[id] ? filePath(imageOverride[id]) : it.image || null,
+    ph: photoInfo(id),
     ja_wiki: it.ja_wiki || null,
     en_wiki: it.en_wiki || null,
     qid: it.qid,
@@ -126,7 +140,7 @@ const topCountries = Object.entries(countryCount).sort((a, b) => b[1] - a[1]).sl
 console.log("総物件数:", sites.length);
 console.log("分類:", byType);
 console.log("危機遺産:", stat((s) => s.danger));
-console.log("写真あり:", stat((s) => s.image));
+console.log("写真あり:", stat((s) => s.ph));
 console.log("日本語名あり:", stat((s) => s.name && /[぀-ヿ一-鿿]/.test(s.name)));
 console.log("日本語Wikipediaあり:", stat((s) => s.ja_wiki));
 console.log("座標あり:", stat((s) => s.lat !== null));

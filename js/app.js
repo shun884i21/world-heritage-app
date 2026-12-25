@@ -2,553 +2,563 @@
 
 // ===== 状態 =====
 let SITES = [];
-let DESCRIPTIONS = {}; // id -> { background, people, highlights }  (AI生成、後から焼き込み)
+let SITE_MAP = new Map();
+let DESCRIPTIONS = {}; // id -> { background, people, highlights, source_url, … }
 let filtered = [];
 let renderedCount = 0;
+let dirty = false; // シートを閉じた時に下のタブを描き直す必要があるか
 const PAGE = 30;
+const siteById = (id) => SITE_MAP.get(id);
 
-const state = {
-  q: "",
-  types: new Set(),
-  danger: false,
-  collected: false,
-  wish: false,
-  region: "",
-  country: "",
-  sort: "name",
-};
+const state = { q: "", types: new Set(), danger: false, collected: false, unread: false, wish: false, region: "", country: "", sort: "name" };
 
-// 地域マッピング（主要国 → 地域）。未登録国は「その他」
+// 地域マッピング（国 → 地域）。未登録国は「その他」
 const REGION_MAP = {
-  "アジア": ["日本","中華人民共和国","中国","大韓民国","韓国","朝鮮民主主義人民共和国","インド","タイ","ベトナム","カンボジア","ラオス","ミャンマー","マレーシア","インドネシア","フィリピン","スリランカ","ネパール","バングラデシュ","パキスタン","モンゴル","ブータン","シンガポール","ウズベキスタン","カザフスタン","トルクメニスタン","キルギス","タジキスタン","アフガニスタン"],
-  "中東": ["イラン","イラク","トルコ","サウジアラビア","イスラエル","ヨルダン","レバノン","シリア","イエメン","オマーン","アラブ首長国連邦","バーレーン","カタール","クウェート","パレスチナ"],
-  "ヨーロッパ": ["イタリア","フランス","ドイツ","スペイン","イギリス","ロシア","ポルトガル","ギリシャ","オーストリア","スイス","ベルギー","オランダ","ポーランド","チェコ","ハンガリー","スウェーデン","ノルウェー","フィンランド","デンマーク","アイスランド","アイルランド","クロアチア","セルビア","ブルガリア","ルーマニア","ウクライナ","スロバキア","スロベニア","リトアニア","ラトビア","エストニア","ベラルーシ","北マケドニア","アルバニア","ボスニア・ヘルツェゴビナ","モンテネグロ","ルクセンブルク","マルタ","キプロス","ジョージア","アルメニア","アゼルバイジャン","サンマリノ","アンドラ","バチカン"],
-  "アフリカ": ["エジプト","モロッコ","チュニジア","アルジェリア","リビア","南アフリカ","エチオピア","ケニア","タンザニア","セネガル","マリ","ガーナ","ナイジェリア","ジンバブエ","ザンビア","ウガンダ","マダガスカル","ボツワナ","ナミビア","モーリタニア","スーダン","コンゴ民主共和国","カメルーン","ベナン","ブルキナファソ","コートジボワール","モザンビーク","マラウイ","セーシェル","モーリシャス","カーボベルデ","トーゴ","ガボン","中央アフリカ共和国","チャド","ニジェール","ガンビア","エリトリア","アンゴラ"],
-  "北米・中米": ["アメリカ合衆国","カナダ","メキシコ","キューバ","グアテマラ","パナマ","コスタリカ","ベリーズ","ホンジュラス","エルサルバドル","ニカラグア","ドミニカ共和国","ハイチ","ジャマイカ","セントルシア","ドミニカ国","セントクリストファー・ネイビス","バルバドス"],
+  "アジア": ["日本","中華人民共和国","中国","大韓民国","韓国","朝鮮民主主義人民共和国","インド","タイ","ベトナム","カンボジア","ラオス","ミャンマー","マレーシア","インドネシア","フィリピン","スリランカ","ネパール","バングラデシュ","パキスタン","モンゴル","ブータン","シンガポール","ウズベキスタン","カザフスタン","トルクメニスタン","キルギス","タジキスタン","アフガニスタン","タイ王国","モンゴル国"],
+  "中東": ["イラン","イラク","トルコ","サウジアラビア","イスラエル","ヨルダン","レバノン","シリア","イエメン","オマーン","アラブ首長国連邦","バーレーン","カタール","クウェート","パレスチナ","パレスチナ国"],
+  "ヨーロッパ": ["イタリア","フランス","ドイツ","スペイン","イギリス","ロシア","ポルトガル","ギリシャ","オーストリア","スイス","ベルギー","オランダ","ポーランド","チェコ","ハンガリー","スウェーデン","ノルウェー","フィンランド","デンマーク","アイスランド","アイルランド","クロアチア","セルビア","ブルガリア","ルーマニア","ウクライナ","スロバキア","スロベニア","リトアニア","ラトビア","エストニア","ベラルーシ","北マケドニア","アルバニア","ボスニア・ヘルツェゴビナ","モンテネグロ","ルクセンブルク","マルタ","キプロス","ジョージア","アルメニア","アゼルバイジャン","サンマリノ","アンドラ","バチカン","チェコ共和国","モルドバ"],
+  "アフリカ": ["エジプト","モロッコ","チュニジア","アルジェリア","リビア","南アフリカ","エチオピア","ケニア","タンザニア","セネガル","マリ","ガーナ","ナイジェリア","ジンバブエ","ザンビア","ウガンダ","マダガスカル","ボツワナ","ナミビア","モーリタニア","スーダン","コンゴ民主共和国","カメルーン","ベナン","ブルキナファソ","コートジボワール","モザンビーク","マラウイ","セーシェル","モーリシャス","カーボベルデ","トーゴ","ガボン","中央アフリカ共和国","チャド","ニジェール","ガンビア","エリトリア","アンゴラ","マリ共和国","南アフリカ共和国","コンゴ共和国","ギニア","ギニアビサウ共和国","レソト","ルワンダ","シエラレオネ"],
+  "北米・中米": ["アメリカ合衆国","カナダ","メキシコ","キューバ","グアテマラ","パナマ","コスタリカ","ベリーズ","ホンジュラス","エルサルバドル","ニカラグア","ドミニカ共和国","ハイチ","ジャマイカ","セントルシア","ドミニカ国","セントクリストファー・ネイビス","バルバドス","グリーンランド","キュラソー","アンティグア・バーブーダ"],
   "南米": ["ブラジル","ペルー","アルゼンチン","チリ","コロンビア","ボリビア","エクアドル","ベネズエラ","ウルグアイ","パラグアイ","スリナム"],
   "オセアニア": ["オーストラリア","ニュージーランド","パプアニューギニア","フィジー","ソロモン諸島","バヌアツ","ミクロネシア連邦","パラオ","キリバス","マーシャル諸島"],
 };
-function regionOf(country) {
-  for (const [r, list] of Object.entries(REGION_MAP)) if (list.includes(country)) return r;
-  return "その他";
-}
+const REGION_OF = new Map(Object.entries(REGION_MAP).flatMap(([r, list]) => list.map((c) => [c, r])));
+const regionOf = (country) => REGION_OF.get(country) || "その他";
 
 // ===== localStorage（コレクション） =====
+// done[id] は読んだ日時（ミリ秒）。旧版で記録したものは 1
 const LS_KEY = "wh_collection_v1";
 let collection = loadCollection();
 function loadCollection() {
-  try { return JSON.parse(localStorage.getItem(LS_KEY)) || { done: {}, wish: {} }; }
+  try { return Object.assign({ done: {}, wish: {} }, JSON.parse(localStorage.getItem(LS_KEY))); }
   catch { return { done: {}, wish: {} }; }
 }
 function saveCollection() { localStorage.setItem(LS_KEY, JSON.stringify(collection)); }
 const isDone = (id) => !!collection.done[id];
 const isWish = (id) => !!collection.wish[id];
+const doneTotal = () => SITES.reduce((n, s) => n + (isDone(s.id) ? 1 : 0), 0);
 
-// ===== 画像URL（Commons FilePath → https + サムネ幅） =====
-function imgUrl(url, width) {
-  if (!url) return "";
-  let u = url.replace(/^http:\/\//, "https://");
-  return u + (u.includes("?") ? "&" : "?") + "width=" + width;
+// ===== 写真 =====
+// ph = [ファイル名, 元画像の幅, ハッシュの先頭2桁]。Commonsのサムネイルを直接指定する
+// （Special:FilePath は毎回リダイレクトが入り、続けて開くとアクセス制限で写真が欠けるため）
+// 遺産そのものの写真が無く、別の写真で代用しているもの
+const PHOTO_NOTE = { 1745: "写真は遺跡のあるマンダラ山地です。遺跡そのものの写真は見つかっていません。" };
+const THUMB_STEPS = [120, 250, 330, 500, 960, 1280];
+function imgUrl(s, width) {
+  if (!s.ph) return "";
+  const [file, w, h] = s.ph, f = encodeURIComponent(file), dir = `${h[0]}/${h}/${f}`;
+  const step = THUMB_STEPS.find((x) => x >= width) || 1280, svg = /\.svg$/i.test(file);
+  if (!svg && w <= step) return `https://upload.wikimedia.org/wikipedia/commons/${dir}`;
+  return `https://upload.wikimedia.org/wikipedia/commons/thumb/${dir}/${step}px-${f}${svg ? ".png" : ""}`;
 }
+function photo(s, width, eager) {
+  return `<span class="ph" data-c="${esc(s.name.replace(/^[「'"]/, "")[0])}">${s.ph
+    ? `<img src="${imgUrl(s, width)}" data-fb="${esc(s.image.replace(/^http:/, "https:"))}?width=${width}" alt="" ${eager ? 'fetchpriority="high"' : 'loading="lazy"'} />` : ""}</span>`;
+}
+document.addEventListener("error", (e) => {
+  const i = e.target;
+  if (i.tagName !== "IMG") return;
+  if (i.dataset.fb) { i.src = i.dataset.fb; delete i.dataset.fb; } else i.classList.add("broken");
+}, true);
 
 const TYPE_LABEL = { cultural: "文化遺産", natural: "自然遺産", mixed: "複合遺産", unknown: "" };
+const TYPE_SHORT = { cultural: "文化", natural: "自然", mixed: "複合" };
 
 // ===== 初期化 =====
 async function init() {
   try {
-    SITES = await fetch("data/sites.json").then((r) => r.json());
+    const [sites] = await Promise.all([fetch("data/sites.json").then((r) => r.json()), loadLand().catch(() => {})]);
+    SITES = sites;
   } catch (e) {
-    document.getElementById("list").innerHTML = '<p class="empty">データの読み込みに失敗しました。</p>';
+    document.getElementById("tab-today").innerHTML = '<p class="empty" style="padding:80px 24px">データを読み込めませんでした。通信状況を確かめて、もう一度開いてください。</p>';
     return;
   }
-  // AI解説（あれば）
-  try { DESCRIPTIONS = await fetch("data/descriptions.json").then((r) => (r.ok ? r.json() : {})); }
-  catch { DESCRIPTIONS = {}; }
+  SITE_MAP = new Map(SITES.map((s) => [s.id, s]));
 
-  // うんちく（あれば）。since（解禁日）が今日以前のものだけを採用＝毎週自動で増える
+  // うんちく。since（解禁日）が今日以前のものだけを採用＝毎週自動で増える
   try {
     const pool = await fetch("data/trivia.json").then((r) => (r.ok ? r.json() : null));
-    if (Array.isArray(pool) && pool.length) {
-      const today = new Date().toISOString().slice(0, 10);
-      const avail = pool.filter((t) => !t.since || t.since <= today);
-      if (avail.length) TRIVIA = avail;
-    }
-  } catch { /* フォールバックの内蔵12本を使う */ }
+    const avail = (pool || []).filter((t) => !t.since || t.since <= dayKey());
+    if (avail.length) TRIVIA = avail;
+  } catch { /* 内蔵の12本を使う */ }
 
   document.getElementById("totalCount").textContent = SITES.length;
   buildSelects();
   bindUI();
   applyFilters();
   setupInfiniteScroll();
-  measureHeader();
-  window.addEventListener("resize", measureHeader);
   setupHistory();
+  renderToday();
+
+  // 解説（2MB超）は画面を出してから裏で読む
+  try { DESCRIPTIONS = await fetch("data/descriptions.json").then((r) => (r.ok ? r.json() : {})); } catch { DESCRIPTIONS = {}; }
+  const cur = history.state && history.state.detail;
+  if (cur != null) renderDetail(cur);
 }
 
 // ===== 履歴管理（スマホの戻るボタンでアプリ内を戻れるように） =====
-let activeTab = "search";
-let suppressHistory = false; // 戻るボタン起因のUI操作では履歴を積まない
-
+// state = { tab, quiz, detail, dd } … dd は重なっている詳細の枚数（×で一気に閉じるため）
+let activeTab = "today";
+let suppressHistory = false;
 function setupHistory() {
-  history.replaceState({ tab: "search" }, "");
+  history.replaceState({ tab: "today" }, "");
   window.addEventListener("popstate", (e) => {
-    const st = e.state || { tab: "search" };
+    const st = e.state || { tab: "today" };
     suppressHistory = true;
     try {
-      if (st.detail != null) {
-        // 「進む」で詳細モーダルの状態に戻ってきた場合
-        if (st.tab && st.tab !== activeTab) switchTab(st.tab);
-        openDetail(st.detail);
-      } else {
-        hideDetail();
-        // 同じタブ内でモーダルを閉じただけなら再描画もスクロールもしない
-        if ((st.tab || "search") !== activeTab) switchTab(st.tab || "search");
-      }
-    } finally {
-      suppressHistory = false;
-    }
+      if (st.tab !== activeTab) switchTab(st.tab);
+      if (st.detail != null) renderDetail(st.detail); else hideSheet("detail");
+      if (st.quiz) { if (qz) showSheet("quiz"); } else hideSheet("quiz");
+    } finally { suppressHistory = false; }
   });
 }
-function pushUIState(state) {
-  if (!suppressHistory) history.pushState(state, "");
-}
-// タブ移動（ユーザー操作用。履歴を積んでから切替）
+function pushUIState(st) { if (!suppressHistory) history.pushState(st, ""); }
 function navTab(tab) {
   if (tab !== activeTab) pushUIState({ tab });
   switchTab(tab);
 }
-
-// サブナビをヘッダー直下に固定するため、ヘッダーの実高さをCSS変数に反映
-function measureHeader() {
-  const h = document.querySelector(".app-header");
-  if (h) document.documentElement.style.setProperty("--header-h", h.offsetHeight + "px");
+function showSheet(id) { document.getElementById(id).hidden = false; document.body.classList.add("locked"); }
+function hideSheet(id) {
+  const el = document.getElementById(id);
+  if (el.hidden) return;
+  el.hidden = true;
+  if (document.getElementById("quiz").hidden && document.getElementById("detail").hidden) {
+    document.body.classList.remove("locked");
+    if (dirty) { dirty = false; const y = window.scrollY; renderTab(activeTab); window.scrollTo(0, y); }
+  }
 }
+function showQuiz() {
+  hideCelebrate();
+  if (document.getElementById("quiz").hidden) pushUIState({ tab: activeTab, quiz: 1 });
+  showSheet("quiz");
+}
+function closeQuiz() { if (history.state && history.state.quiz) history.back(); else hideSheet("quiz"); }
 
+// ===== さがす =====
 function buildSelects() {
-  // 地域
-  const regions = ["アジア","中東","ヨーロッパ","アフリカ","北米・中米","南米","オセアニア","その他"];
   const rs = document.getElementById("regionSelect");
-  regions.forEach((r) => rs.add(new Option(r, r)));
-  // 国（出現数つき、多い順）
-  const counts = {};
-  SITES.forEach((s) => s.countries.forEach((c) => (counts[c] = (counts[c] || 0) + 1)));
+  ["アジア", "中東", "ヨーロッパ", "アフリカ", "北米・中米", "南米", "オセアニア"].forEach((r) => rs.add(new Option(r, r)));
   const cs = document.getElementById("countrySelect");
-  Object.keys(counts).sort((a, b) => counts[b] - counts[a] || a.localeCompare(b, "ja"))
-    .forEach((c) => cs.add(new Option(`${c} (${counts[c]})`, c)));
+  countryProgress().sort((a, b) => b.total - a.total || a.name.localeCompare(b.name, "ja")).forEach((c) => cs.add(new Option(`${c.name} (${c.total})`, c.name)));
+}
+function countryProgress() {
+  const by = new Map();
+  for (const s of SITES) for (const c of s.countries) {
+    const o = by.get(c) || by.set(c, { name: c, total: 0, done: 0 }).get(c);
+    o.total++; if (isDone(s.id)) o.done++;
+  }
+  return [...by.values()];
 }
 
-// ===== フィルタ適用 =====
 function applyFilters() {
   const q = state.q.trim().toLowerCase();
   filtered = SITES.filter((s) => {
-    if (q) {
-      const hay = (s.name + " " + (s.name_en || "") + " " + s.countries.join(" ")).toLowerCase();
-      if (!hay.includes(q)) return false;
-    }
+    if (q && !(s.name + " " + (s.name_en || "") + " " + s.countries.join(" ")).toLowerCase().includes(q)) return false;
     if (state.types.size && !state.types.has(s.type)) return false;
     if (state.danger && !s.danger) return false;
     if (state.collected && !isDone(s.id)) return false;
+    if (state.unread && isDone(s.id)) return false;
     if (state.wish && !isWish(s.id)) return false;
     if (state.region && !s.countries.some((c) => regionOf(c) === state.region)) return false;
     if (state.country && !s.countries.includes(state.country)) return false;
     return true;
   });
-
   filtered.sort((a, b) => {
     if (state.sort === "year_desc") return (b.year || 0) - (a.year || 0);
     if (state.sort === "year_asc") return (a.year || 9999) - (b.year || 9999);
-    return a.name.localeCompare(b.name, "ja");
+    return hasJa(b) - hasJa(a) || a.name.localeCompare(b.name, "ja"); // 日本語名を先に
   });
-
   document.getElementById("resultCount").textContent = filtered.length;
   const list = document.getElementById("list");
-  list.innerHTML = "";
+  list.innerHTML = filtered.length ? "" : '<p class="empty" style="grid-column:1/-1">条件に合う遺産がありません。「条件をクリア」で最初に戻せます。</p>';
   renderedCount = 0;
   renderMore();
 }
-
 function renderMore() {
-  const list = document.getElementById("list");
   const slice = filtered.slice(renderedCount, renderedCount + PAGE);
-  const frag = document.createDocumentFragment();
-  slice.forEach((s) => frag.appendChild(cardEl(s)));
-  list.appendChild(frag);
+  document.getElementById("list").insertAdjacentHTML("beforeend", slice.map(cardHTML).join(""));
   renderedCount += slice.length;
 }
-
-function cardEl(s) {
-  const el = document.createElement("div");
-  el.className = "card";
-  el.onclick = () => openDetail(s.id);
-  const img = s.image
-    ? `<img class="thumb" loading="lazy" src="${imgUrl(s.image, 300)}" alt="" onerror="this.removeAttribute('src')" />`
-    : '<div class="thumb noimg"></div>';
-  const typeBadge = s.type !== "unknown" ? `<span class="fbadge ${s.type}">${TYPE_LABEL[s.type]}</span>` : "";
-  const dangerBadge = s.danger ? '<span class="fbadge danger">⚠ 危機</span>' : "";
-  const marks = [];
-  if (isDone(s.id)) marks.push('<span class="mark done">✓</span>');
-  if (isWish(s.id)) marks.push('<span class="mark wish">★</span>');
-  const descDot = DESCRIPTIONS[s.id] ? '<span class="desc-dot" title="解説あり"></span>' : "";
-  el.innerHTML = `
-    <div class="thumb-wrap">
-      ${img}
-      <div class="thumb-grad"></div>
-      <div class="fbadges">${typeBadge}${dangerBadge}</div>
-      ${marks.length ? `<div class="marks">${marks.join("")}</div>` : ""}
-    </div>
-    <div class="meta">
-      <div class="name">${descDot}${esc(s.name)}</div>
-      <div class="country"><span class="pin">📍</span>${esc(s.countries.join("・"))}${s.year ? `<span class="yr">${s.year}</span>` : ""}</div>
-    </div>`;
-  return el;
+function cardHTML(s) {
+  const pins = (isWish(s.id) ? '<span class="pin-wish" title="行きたい"><svg class="ic"><use href="#i-mark" /></svg></span>' : "") + (isDone(s.id) ? '<span class="pin-lit" title="閲覧済み"></span>' : "");
+  return `<button class="card" data-open="${s.id}">
+    <span style="position:relative;display:block">${photo(s, 330)}${pins ? `<span class="pins">${pins}</span>` : ""}</span>
+    <span class="name">${esc(s.name)}</span>
+    <span class="facts" style="display:block">${TYPE_SHORT[s.type] ? `<span class="ty ${s.type}">${TYPE_SHORT[s.type]}</span>` : ""}${s.danger ? '<span class="ty danger">危機</span>' : ""}${esc(s.countries.slice(0, 2).join("・"))}${s.countries.length > 2 ? ` ほか${s.countries.length - 2}か国` : ""}</span>
+  </button>`;
 }
-
+function mini(s, extra) {
+  return `<button class="mini" data-open="${s.id}">${photo(s, 250)}<span class="mn">${esc(s.name)}</span>${extra ? `<span class="md">${extra}</span>` : ""}</button>`;
+}
 function setupInfiniteScroll() {
-  const io = new IntersectionObserver((entries) => {
-    if (entries[0].isIntersecting && renderedCount < filtered.length) renderMore();
-  }, { rootMargin: "300px" });
-  io.observe(document.getElementById("sentinel"));
+  new IntersectionObserver((en) => { if (en[0].isIntersecting && renderedCount < filtered.length) renderMore(); }, { rootMargin: "500px" })
+    .observe(document.getElementById("sentinel"));
 }
 
 // ===== 詳細 =====
 function openDetail(id) {
-  const s = SITES.find((x) => x.id === id);
+  hideCelebrate();
+  const st = history.state || {};
+  if (st.detail !== id) pushUIState({ tab: activeTab, quiz: st.quiz, detail: id, dd: (st.dd || 0) + 1 });
+  renderDetail(id);
+}
+function closeDetail() {
+  const st = history.state;
+  if (st && st.detail != null) history.go(-(st.dd || 1)); else hideSheet("detail");
+}
+// 読みやすいよう、2〜3文ごとに段落を分ける
+function paras(text) {
+  const out = [];
+  let buf = "";
+  for (const m of String(text || "").match(/[^。]*。[」』）)]*|[^。]+$/g) || []) {
+    buf += m;
+    if (buf.length >= 90) { out.push(buf); buf = ""; }
+  }
+  if (buf) { if (buf.length < 40 && out.length) out[out.length - 1] += buf; else out.push(buf); }
+  return out.map((p) => `<p>${esc(p)}</p>`).join("");
+}
+function kmBetween(a, b) {
+  const r = Math.PI / 180, dl = (b.lat - a.lat) * r, dn = (b.lon - a.lon) * r;
+  const h = Math.sin(dl / 2) ** 2 + Math.cos(a.lat * r) * Math.cos(b.lat * r) * Math.sin(dn / 2) ** 2;
+  return 12742 * Math.asin(Math.sqrt(h));
+}
+function renderDetail(id) {
+  const s = siteById(id);
   if (!s) return;
   const d = DESCRIPTIONS[id];
-  const facts = [];
-  if (s.type !== "unknown") facts.push(`<span class="badge ${s.type}">${TYPE_LABEL[s.type]}</span>`);
-  facts.push(`<span class="badge">${esc(s.countries.join("・"))}</span>`);
-  if (s.year) facts.push(`<span class="badge">${s.year}年登録</span>`);
-  if (s.criteria) facts.push(`<span class="badge">登録基準 ${esc(s.criteria)}</span>`);
-  if (s.danger) facts.push('<span class="badge danger">⚠️ 危機遺産</span>');
+  const facts = [["国", esc(s.countries.join("・"))]];
+  if (TYPE_LABEL[s.type]) facts.unshift(["分類", `<span class="ty ${s.type}">${TYPE_LABEL[s.type]}</span>${s.danger ? '<span class="ty danger">危機遺産</span>' : ""}`]);
+  if (s.year) facts.push(["登録", `${s.year}年`]);
+  if (s.criteria) facts.push(["登録基準", esc(s.criteria)]);
 
-  const hero = s.image
-    ? `<img class="detail-hero" src="${imgUrl(s.image, 800)}" alt="" onerror="this.style.display='none'" />`
-    : "";
-
-  const aiSection = d
-    ? `<div class="section-title">歴史的背景</div><p>${esc(d.background)}</p>
-       <div class="section-title">関わった人々</div><p>${esc(d.people)}</p>
-       <div class="section-title">見どころ</div><p>${esc(d.highlights)}</p>
-       ${d.source_url ? `<p class="src-note">出典: <a href="${d.source_url}" target="_blank" rel="noopener">${esc(d.source_label || "Wikipedia")}</a>（${esc(d.retrieved || "")} 取得）に基づき作成</p>` : ""}`
-    : `<div class="section-title">解説</div><p class="ai-pending">この遺産の解説（歴史的背景・関わった人物・見どころ）は準備中です。</p>`;
-
-  const mapSection = (s.lat != null)
-    ? `<div class="section-title">場所</div><div id="detailMap" class="detail-map"></div>`
-    : "";
+  const near = s.lat == null ? [] : SITES.filter((x) => x.id !== id && x.lat != null).map((x) => [x, kmBetween(s, x)]).sort((a, b) => a[1] - b[1]).slice(0, 8)
+    .sort((a, b) => isDone(a[0].id) - isDone(b[0].id) || a[1] - b[1]);
+  const file = s.ph ? s.ph[0] : null, wiki = s.ja_wiki || s.en_wiki;
 
   document.getElementById("detailBody").innerHTML = `
-    ${hero}
-    <div class="detail-inner">
+    ${photo(s, 960, true).replace('class="ph"', 'class="ph d-hero"')}
+    <div class="d-in">
       <h2>${esc(s.name)}</h2>
-      <div class="en">${esc(s.name_en || "")}</div>
-      <div class="detail-facts">${facts.join("")}</div>
-      <div class="detail-actions">
-        <button class="btn primary ${isDone(s.id) ? "on" : ""}" id="doneBtn">${isDone(s.id) ? "✓ 閲覧済み" : "閲覧済みにする"}</button>
-        <button class="btn gold ${isWish(s.id) ? "on" : ""}" id="wishBtn">${isWish(s.id) ? "★ 行きたい" : "⭐ 行きたい"}</button>
+      ${s.name_en && s.name_en !== s.name ? `<p class="d-en" lang="en">${esc(s.name_en)}</p>` : ""}
+      <dl class="d-facts">${facts.map(([k, v]) => `<dt>${k}</dt><dd>${v}</dd>`).join("")}</dl>
+      <div class="d-text">
+        ${d ? `<h3>歴史的背景</h3>${paras(d.background)}<h3>関わった人々</h3>${paras(d.people)}<h3>見どころ</h3>${paras(d.highlights)}`
+          : `<h3>解説</h3><p>${Object.keys(DESCRIPTIONS).length ? "この遺産の解説はまだありません。" : "解説を読み込んでいます…"}</p>`}
       </div>
-      ${aiSection}
-      ${mapSection}
-      ${s.ja_wiki || s.en_wiki ? `<a class="wiki-link" href="${s.ja_wiki || s.en_wiki}" target="_blank" rel="noopener">Wikipediaで詳しく見る →</a>` : ""}
+      ${s.lat != null ? '<h3>場所</h3><div id="detailMap" class="d-map"></div>' : ""}
+      ${near.length ? `<h3>近くの世界遺産</h3><div class="near">${near.map(([x, km]) => mini(x, `約${km < 10 ? Math.max(1, Math.round(km)) : (Math.round(km / 10) * 10).toLocaleString()}km${isDone(x.id) ? "　閲覧済み" : ""}`)).join("")}</div>` : ""}
+      <div class="d-links">
+        ${d && d.source_url ? `<span>解説の出典: <a href="${esc(d.source_url)}" target="_blank" rel="noopener">${esc(d.source_label || "Wikipedia")}</a>（${esc(d.retrieved || "")} 取得）</span>` : ""}
+        ${file ? `<span>写真: <a href="https://commons.wikimedia.org/wiki/File:${encodeURIComponent(file)}" target="_blank" rel="noopener">Wikimedia Commons（作者とライセンス）</a>${PHOTO_NOTE[id] ? `<br>${PHOTO_NOTE[id]}` : ""}</span>` : ""}
+        ${wiki ? `<span><a href="${esc(wiki)}" target="_blank" rel="noopener">Wikipediaで詳しく見る</a></span>` : ""}
+      </div>
+    </div>
+    <div class="d-bar">
+      <button class="btn" id="doneBtn"></button>
+      <button class="btn quiet wish" id="wishBtn"></button>
     </div>`;
-
+  const paintBar = () => {
+    const done = document.getElementById("doneBtn"), wish = document.getElementById("wishBtn");
+    done.className = "btn" + (isDone(id) ? " on" : "");
+    done.innerHTML = isDone(id) ? '<svg class="ic"><use href="#i-check" /></svg>閲覧済み' : "閲覧済みにする";
+    done.setAttribute("aria-pressed", isDone(id));
+    wish.className = "btn quiet wish" + (isWish(id) ? " on" : "");
+    wish.innerHTML = '<svg class="ic"><use href="#i-mark" /></svg>行きたい';
+    wish.setAttribute("aria-pressed", isWish(id));
+  };
+  paintBar();
   document.getElementById("doneBtn").onclick = () => {
-    if (isDone(s.id)) delete collection.done[s.id]; else collection.done[s.id] = 1;
-    saveCollection(); openDetail(id);
+    if (isDone(id)) {
+      delete collection.done[id];
+      saveCollection();
+      hideCelebrate();
+    } else {
+      const before = new Set(achievements().filter((a) => a.now >= a.need).map((a) => a.name)), rankB = currentRank(doneTotal()).cur.name;
+      const fullB = isFull(todayLog());
+      const cB = new Set(countryProgress().filter((c) => c.done === c.total).map((c) => c.name));
+      collection.done[id] = Date.now();
+      saveCollection();
+      logRead(id);
+      celebrate(s, before, rankB, cB, fullB);
+    }
+    afterChange(id); paintBar();
   };
   document.getElementById("wishBtn").onclick = () => {
-    if (isWish(s.id)) delete collection.wish[s.id]; else collection.wish[s.id] = 1;
-    saveCollection(); openDetail(id);
+    if (isWish(id)) delete collection.wish[id]; else collection.wish[id] = Date.now();
+    saveCollection(); afterChange(id); paintBar();
   };
 
-  const overlay = document.getElementById("detail");
-  const wasHidden = overlay.hidden;
-  overlay.hidden = false;
-  if (wasHidden) pushUIState({ tab: activeTab, detail: s.id }); // 戻るボタンでモーダルを閉じられるように
+  showSheet("detail");
+  document.querySelector("#detail .sheet").scrollTop = 0;
   if (s.lat != null) initMap(s);
 }
+function afterChange(id) {
+  dirty = true;
+  const card = document.querySelector(`#list [data-open="${id}"]`);
+  if (card) card.outerHTML = cardHTML(siteById(id));
+}
 
-let leafletLoaded = false;
+// 閲覧済みにした瞬間：世界地図のその場所に灯りがともる
+let celTimer = 0;
+function celebrate(s, achBefore, rankBefore, countryBefore, fullBefore) {
+  const n = doneTotal(), { cur, next } = currentRank(n);
+  const ach = achievements().find((a) => a.now >= a.need && !achBefore.has(a.name));
+  const ctry = countryProgress().find((c) => c.done === c.total && c.total > 1 && !countryBefore.has(c.name));
+  const sub = cur.name !== rankBefore ? `称号が「${cur.name}」になりました`
+    : ctry ? `${ctry.name}の世界遺産 ${ctry.total}件を制覇しました`
+    : ach ? `実績「${ach.name}」を獲得しました`
+    : isFull(todayLog()) && !fullBefore ? "今日の3つ、これで完了です"
+    : next ? `あと${next.need - n}件で「${next.name}」` : "全件制覇、おめでとうございます";
+  const el = document.getElementById("celebrate");
+  el.innerHTML = `<canvas></canvas><p class="c1"><b>${n}</b>件目の灯りがともりました</p><p class="c2">${esc(sub)}</p>`;
+  el.hidden = false;
+  const cv = el.querySelector("canvas"), view = viewBox("世界");
+  if (s.lat != null) animate(1500, (t) => drawMap(cv, { view, lit: (x) => isDone(x.id), pulse: { site: s, t } }), () => drawMap(cv, { view, lit: (x) => isDone(x.id) }));
+  else drawMap(cv, { view, lit: (x) => isDone(x.id) });
+  clearTimeout(celTimer);
+  celTimer = setTimeout(hideCelebrate, 4200);
+}
+function hideCelebrate() { clearTimeout(celTimer); document.getElementById("celebrate").hidden = true; }
+
+let leaflet = null;
 function initMap(s) {
   loadLeaflet().then(() => {
     const el = document.getElementById("detailMap");
-    if (!el || !window.L) return;
-    const map = L.map(el, { attributionControl: false, zoomControl: false }).setView([s.lat, s.lon], 6);
-    L.tileLayer("https://tile.openstreetmap.org/{z}/{x}/{y}.png", { maxZoom: 18 }).addTo(map);
-    L.marker([s.lat, s.lon]).addTo(map);
-    setTimeout(() => map.invalidateSize(), 200);
+    if (!el || el._leaflet_id) return;
+    const map = L.map(el, { zoomControl: false, scrollWheelZoom: false }).setView([s.lat, s.lon], 5);
+    map.attributionControl.setPrefix(false);
+    L.tileLayer("https://tile.openstreetmap.org/{z}/{x}/{y}.png", { maxZoom: 18, attribution: "© OpenStreetMap" }).addTo(map);
+    L.circleMarker([s.lat, s.lon], { radius: 9, color: "#0c1430", weight: 3, fillColor: "#ffb938", fillOpacity: 1 }).addTo(map);
+    setTimeout(() => map.invalidateSize(), 250);
   }).catch(() => {});
 }
 function loadLeaflet() {
-  if (leafletLoaded) return Promise.resolve();
-  return new Promise((resolve, reject) => {
+  return (leaflet ??= new Promise((resolve, reject) => {
     const css = document.createElement("link");
-    css.rel = "stylesheet";
-    css.href = "https://unpkg.com/leaflet@1.9.4/dist/leaflet.css";
+    css.rel = "stylesheet"; css.href = "https://unpkg.com/leaflet@1.9.4/dist/leaflet.css";
     document.head.appendChild(css);
     const js = document.createElement("script");
     js.src = "https://unpkg.com/leaflet@1.9.4/dist/leaflet.js";
-    js.onload = () => { leafletLoaded = true; resolve(); };
-    js.onerror = reject;
+    js.onload = resolve;
+    js.onerror = () => { leaflet = null; reject(); };
     document.head.appendChild(js);
-  });
+  }));
 }
 
-// ×ボタン等での閉じ：履歴に積んだ状態なら back() で戻す（履歴とUIのズレを防ぐ）
-function closeDetail() {
-  if (history.state && history.state.detail != null) { history.back(); return; }
-  hideDetail();
+// ===== 称号・実績 =====
+const RANKS = [
+  { need: 0, name: "冒険前夜" },
+  { need: 1, name: "見習いトラベラー" },
+  { need: 10, name: "かけだし探検家" },
+  { need: 30, name: "世界を歩く人" },
+  { need: 60, name: "ベテラン探検家" },
+  { need: 100, name: "世界遺産ハンター" },
+  { need: 200, name: "遺産マイスター" },
+  { need: 400, name: "世界の賢者" },
+  { need: 700, name: "レジェンド探検家" },
+  { need: 1171, name: "世界遺産マスター" },
+];
+function currentRank(n) {
+  let cur = RANKS[0], next = null;
+  for (const r of RANKS) { if (n >= r.need) cur = r; else { next = r; break; } }
+  return { cur, next, level: RANKS.indexOf(cur) + 1 };
 }
-function hideDetail() { document.getElementById("detail").hidden = true; }
-
-// ===== 統計・うんちく =====
-const TYPE_COLOR = { cultural: "#2c5b88", natural: "#2f6b3c", mixed: "#c79a3a", unknown: "#a8a293" };
-const REGION_COLORS = ["#1f6f54", "#2c5b88", "#c79a3a", "#c0492f", "#7b5ea7", "#3a8fa3", "#8a6d3b", "#a8a293"];
-
-// 日付シード乱数（毎日変わる「今日の◯◯」用）
-function daySeed() {
-  const d = new Date();
-  return d.getFullYear() * 10000 + (d.getMonth() + 1) * 100 + d.getDate();
+// k=印の文字, pool=次に読む候補の条件（きょうタブの目標に出す）
+function achievements() {
+  const done = SITES.filter((s) => isDone(s.id)), n = done.length, of = (f) => done.filter(f).length;
+  const jp = (s) => s.countries.includes("日本"), jpN = SITES.filter(jp).length;
+  const cs = countryProgress(), countries = cs.filter((c) => c.done).length, conquered = cs.filter((c) => c.done === c.total).length;
+  const doneRegions = new Set(done.flatMap((s) => s.countries.map(regionOf))), allRegions = new Set(SITES.flatMap((s) => s.countries.map(regionOf)));
+  const doneC = new Set(cs.filter((c) => c.done).map((c) => c.name)), st = streak();
+  return [
+    { k: "初", name: "はじめの一歩", desc: "1件読む", now: n, need: 1 },
+    { k: "十", name: "コレクター", desc: "10件読む", now: n, need: 10 },
+    { k: "半百", name: "半世紀", desc: "50件読む", now: n, need: 50 },
+    { k: "百", name: "3ケタの人", desc: "100件読む", now: n, need: 100 },
+    { k: "三日", name: "三日坊主卒業", desc: "4日つづける", now: Math.max(st, daily.best || 0), need: 4, unit: "日" },
+    { k: "週", name: "一週間", desc: "7日つづける", now: Math.max(st, daily.best || 0), need: 7, unit: "日" },
+    { k: "月", name: "ひと月", desc: "30日つづける", now: Math.max(st, daily.best || 0), need: 30, unit: "日" },
+    { k: "問", name: "クイズ好き", desc: "クイズに50問正解", now: daily.quizOk, need: 50, unit: "問" },
+    { k: "満", name: "満点の常連", desc: "3問全問正解を10回", now: daily.perfect, need: 10, unit: "回" },
+    { k: "文", name: "文化通", desc: "文化遺産を30件", now: of((s) => s.type === "cultural"), need: 30, pool: (s) => s.type === "cultural" },
+    { k: "山", name: "自然派", desc: "自然遺産を10件", now: of((s) => s.type === "natural"), need: 10, pool: (s) => s.type === "natural" },
+    { k: "複", name: "いいとこどり", desc: "複合遺産を5件", now: of((s) => s.type === "mixed"), need: 5, pool: (s) => s.type === "mixed" },
+    { k: "守", name: "見守る人", desc: "危機遺産を5件", now: of((s) => s.danger), need: 5, pool: (s) => s.danger },
+    { k: "和", name: "日本制覇", desc: `日本の${jpN}件すべて`, now: of(jp), need: jpN, pool: jp, country: "日本" },
+    { k: "冠", name: "国を制する者", desc: "5か国を制覇", now: conquered, need: 5, unit: "か国" },
+    { k: "旅", name: "10か国めぐり", desc: "10か国の遺産を読む", now: countries, need: 10, unit: "か国", pool: (s) => !s.countries.some((c) => doneC.has(c)) },
+    { k: "周", name: "世界一周", desc: `全${allRegions.size}地域で1件ずつ`, now: doneRegions.size, need: allRegions.size, unit: "地域", pool: (s) => !doneRegions.has(regionOf(s.countries[0])) },
+    { k: "夢", name: "夢見る人", desc: "行きたいを10件登録", now: SITES.filter((s) => isWish(s.id)).length, need: 10 },
+  ];
 }
-function seededIndex(seed, len) {
-  let x = seed % 2147483647;
-  x = (x * 48271) % 2147483647;
-  x = (x * 48271) % 2147483647;
-  return x % len;
+
+// ===== 記録タブ =====
+let collSection = "map";
+let bigMap = null;
+const barRow = (name, val, max, right, attr) => {
+  const inner = `<span class="bn">${esc(name)}</span><span class="bt"><i style="width:${max ? (val / max * 100).toFixed(1) : 0}%"></i></span><span class="bv">${right}</span>`;
+  return attr ? `<button class="bar" ${attr}>${inner}</button>` : `<div class="bar">${inner}</div>`;
+};
+function renderCollection() {
+  const el = document.getElementById("collectionContent"), total = SITES.length;
+  const doneSites = SITES.filter((s) => isDone(s.id)).sort((a, b) => collection.done[b.id] - collection.done[a.id]);
+  const wishSites = SITES.filter((s) => isWish(s.id)).sort((a, b) => collection.wish[b.id] - collection.wish[a.id]);
+  const n = doneSites.length, { cur, next, level } = currentRank(n);
+  const best = Math.max(streak(), daily.best || 0);
+  const ach = achievements(), earned = ach.filter((a) => a.now >= a.need).length;
+
+  const NAV = [["map", "地図と称号"], ["calendar", "カレンダー"], ["badges", `実績 ${earned}/${ach.length}`], ["done", `閲覧済み ${n}`], ["wish", `行きたい ${wishSites.length}`]];
+  const SEC = {
+    map: () => {
+      const cs = countryProgress(), rg = {}, ty = {};
+      SITES.forEach((s) => {
+        const r = (rg[regionOf(s.countries[0] || "")] ??= [0, 0]); r[1]++; if (isDone(s.id)) r[0]++;
+        const t = (ty[s.type] ??= [0, 0]); t[1]++; if (isDone(s.id)) t[0]++;
+      });
+      const pr = ([a, b]) => `<b>${a}</b> / ${b}`;
+      return `
+        <div class="night" style="margin-top:8px">
+          <p class="night-num">${n}<small>/ ${total} の灯り（${(n / total * 100).toFixed(1)}%）</small></p>
+          <canvas id="bigMap" aria-label="読んだ遺産の世界地図"></canvas>
+          <div class="scroll-row">${Object.keys(MAP_VIEWS).map((k) => `<button class="chip ${k === mapRegion ? "on" : ""}" data-view="${k}">${k}</button>`).join("")}</div>
+          <div id="mapPick"></div>
+        </div>
+        <div class="rank"><div><p class="note">いまの称号（${level} / ${RANKS.length}）</p><p class="rn">${cur.name}</p></div></div>
+        ${next ? `<div class="track"><i style="width:${((n - cur.need) / (next.need - cur.need) * 100).toFixed(1)}%"></i></div><p class="note">あと${next.need - n}件で「${next.name}」</p>` : ""}
+        <div class="figs" style="grid-template-columns:repeat(3,1fr)">
+          <div class="fig"><div class="n">${cs.filter((c) => c.done).length}<small>/${cs.length}</small></div><div class="l">読んだ国・地域</div></div>
+          <div class="fig"><div class="n">${cs.filter((c) => c.done === c.total).length}</div><div class="l">制覇した国</div></div>
+          <div class="fig"><div class="n">${best}<small>日</small></div><div class="l">最長の連続</div></div>
+        </div>
+        <h2 class="h-sec">地域ごとの進み具合</h2>
+        ${Object.entries(rg).sort((a, b) => b[1][1] - a[1][1]).map(([k, v]) => barRow(k, v[0], v[1], pr(v))).join("")}
+        <h2 class="h-sec">分類ごとの進み具合</h2>
+        ${["cultural", "natural", "mixed"].map((t) => barRow(TYPE_LABEL[t], ty[t][0], ty[t][1], pr(ty[t]))).join("")}`;
+    },
+    calendar: calendarHTML,
+    badges: () => `<p class="note" style="margin-top:8px">達成すると朱の印が押されます。</p><div class="seals">${ach.map((a) => {
+      const ok = a.now >= a.need;
+      return `<div class="ach"><div class="seal ${ok ? "" : "off"} ${a.k.length > 1 ? "two" : ""}">${a.k}</div><p class="an">${a.name}</p><p class="ad">${a.desc}${ok ? "" : `<br>${a.now} / ${a.need}`}</p></div>`;
+    }).join("")}</div>`,
+    done: () => n ? `<div class="card-grid" style="margin-top:8px">${doneSites.map(cardHTML).join("")}</div>`
+      : '<div class="empty">まだありません。遺産の解説を読んで「閲覧済みにする」を押すと、ここに並びます。<br><button class="btn" data-act="random">おまかせで1件読む</button></div>',
+    wish: () => wishSites.length ? `<div class="card-grid" style="margin-top:8px">${wishSites.map(cardHTML).join("")}</div>`
+      : '<div class="empty">まだありません。いつか行ってみたい遺産で「行きたい」を押すと、ここに並びます。<br><button class="btn" data-act="search">遺産をさがす</button></div>',
+  };
+  el.innerHTML = `<div class="subnav scroll-row">${NAV.map(([k, l]) => `<button class="chip ${collSection === k ? "on" : ""}" data-coll="${k}">${l}</button>`).join("")}</div>${SEC[collSection]()}`;
+  if (collSection === "map") {
+    bigMap = mountBigMap(document.getElementById("bigMap"), (s) => {
+      document.getElementById("mapPick").innerHTML = s
+        ? `<button class="night-pick" data-open="${s.id}"><span><b>${esc(s.name)}</b>${esc(s.countries.join("・"))}</span><svg class="ic"><use href="#i-right" /></svg></button>`
+        : '<p class="night-pick">点をタップすると遺産の名前が出ます</p>';
+    });
+    document.getElementById("mapPick").innerHTML = '<p class="night-pick">点をタップすると遺産の名前が出ます</p>';
+    mapPick = null;
+  }
+}
+function goSection(tab, sec) {
+  if (tab === "collection") collSection = sec; else statsSection = sec;
+  navTab(tab);
 }
 
-// SVGドーナツグラフ
-function donutSVG(segments, centerLabel, centerSub) {
-  const total = segments.reduce((a, s) => a + s.value, 0) || 1;
-  const R = 15.9155; // 円周がちょうど100になる半径
-  let offset = 25;   // 12時の位置から開始
-  const circles = segments.map((seg) => {
-    const pct = (seg.value / total) * 100;
-    const c = `<circle r="${R}" cx="21" cy="21" fill="transparent" stroke="${seg.color}" stroke-width="6"
-      stroke-dasharray="${pct} ${100 - pct}" stroke-dashoffset="${offset}"></circle>`;
-    offset -= pct;
+// ===== まなぶタブ =====
+const TYPE_COLOR = { cultural: "var(--cultural)", natural: "var(--natural)", mixed: "var(--mixed)", unknown: "var(--sub)" };
+const REGION_COLORS = ["#3d63c9", "#2f8f68", "#d08a1d", "#8c57b8", "#c4543f", "#2d93a8", "#8a7a55"];
+let statsSection = "trivia";
+
+function donut(segs, label) {
+  const total = segs.reduce((a, s) => a + s.value, 0), R = 15.9155;
+  let off = 25;
+  const arcs = segs.map((g) => {
+    const p = g.value / total * 100, c = `<circle r="${R}" cx="21" cy="21" fill="none" style="stroke:${g.color}" stroke-width="6" stroke-dasharray="${p} ${100 - p}" stroke-dashoffset="${off}" />`;
+    off -= p;
     return c;
   }).join("");
-  const legend = segments.map((seg) =>
-    `<div class="lg-row"><span class="lg-dot" style="background:${seg.color}"></span>
-     <span class="lg-name">${esc(seg.label)}</span>
-     <span class="lg-val">${seg.value}<small>（${(seg.value / total * 100).toFixed(1)}%）</small></span></div>`
-  ).join("");
-  return `<div class="donut-wrap">
-    <div class="donut-svg">
-      <svg viewBox="0 0 42 42">${circles}</svg>
-      <div class="donut-center"><div class="dc-num">${centerLabel}</div><div class="dc-lbl">${centerSub}</div></div>
-    </div>
-    <div class="donut-legend">${legend}</div>
-  </div>`;
+  return `<div class="donut"><svg viewBox="0 0 42 42" role="img" aria-label="${label}">${arcs}</svg>
+    <div class="lg">${segs.map((g) => `<div><i style="background:${g.color}"></i><span>${esc(g.label)}</span><b>${g.value}</b><small>${(g.value / total * 100).toFixed(1)}%</small></div>`).join("")}</div></div>`;
 }
-
-// 年代別 登録数チャート
-function decadeChartHTML() {
-  const bins = {};
-  SITES.forEach((s) => { if (s.year) { const d = Math.floor(s.year / 10) * 10; bins[d] = (bins[d] || 0) + 1; } });
-  const decades = Object.keys(bins).map(Number).sort((a, b) => a - b);
-  const max = Math.max(...decades.map((d) => bins[d]));
-  // 最多登録年
-  const byYear = {};
-  SITES.forEach((s) => { if (s.year) byYear[s.year] = (byYear[s.year] || 0) + 1; });
-  const peak = Object.entries(byYear).sort((a, b) => b[1] - a[1])[0];
-  const cols = decades.map((d) => {
-    const h = Math.max(4, Math.round(bins[d] / max * 100));
-    return `<div class="dc-col"><div class="dc-count">${bins[d]}</div>
-      <div class="dc-bar-outer"><div class="dc-bar" style="height:${h}%"></div></div>
-      <div class="dc-x">${String(d).slice(2)}s</div></div>`;
-  }).join("");
-  return `<div class="decade-chart">${cols}</div>
-    <p class="chart-note">年代別の登録数。1年で最も多かったのは <b>${peak[0]}年の${peak[1]}件</b> です。</p>`;
+function decadesHTML() {
+  const bins = {}, byYear = {};
+  SITES.forEach((s) => { if (s.year) { const d = Math.floor(s.year / 10) * 10; bins[d] = (bins[d] || 0) + 1; byYear[s.year] = (byYear[s.year] || 0) + 1; } });
+  const ds = Object.keys(bins).sort(), max = Math.max(...Object.values(bins)), peak = Object.entries(byYear).sort((a, b) => b[1] - a[1])[0];
+  return `<div class="decades">${ds.map((d) => `<div><b>${bins[d]}</b><i style="height:${(bins[d] / max * 72).toFixed(1)}%"></i>${d}年代</div>`).join("")}</div>
+    <p class="note" style="margin-top:10px">1年でいちばん多かったのは${peak[0]}年の${peak[1]}件です。</p>`;
 }
-
-let statsSection = "overview"; // 表示中のセクション（切替式・スクロール削減）
-
 function renderStats() {
-  const el = document.getElementById("statsContent");
-  const total = SITES.length;
-  const byType = { cultural: 0, natural: 0, mixed: 0, unknown: 0 };
-  SITES.forEach((s) => byType[s.type] = (byType[s.type] || 0) + 1);
-  const dgr = SITES.filter((s) => s.danger).length;
-  const descCount = Object.keys(DESCRIPTIONS).length;
-
-  // 国別TOP15
-  const counts = {};
-  SITES.forEach((s) => s.countries.forEach((c) => (counts[c] = (counts[c] || 0) + 1)));
-  const top = Object.entries(counts).sort((a, b) => b[1] - a[1]).slice(0, 15);
-  const maxC = top[0][1];
-
-  // 地域別
-  const regionCounts = {};
-  SITES.forEach((s) => { const r = regionOf(s.countries[0] || ""); regionCounts[r] = (regionCounts[r] || 0) + 1; });
-  const regionSegs = Object.entries(regionCounts).sort((a, b) => b[1] - a[1])
-    .map(([r, n], i) => ({ label: r, value: n, color: REGION_COLORS[i % REGION_COLORS.length] }));
-
-  // 今日の1件（解説つきの遺産から日替わり）
-  const described = SITES.filter((s) => DESCRIPTIONS[s.id]);
-  const todaysSite = described.length ? described[seededIndex(daySeed(), described.length)] : null;
-  const todaysTrivia = TRIVIA[daySeed() % TRIVIA.length];
-
-  // 記録コーナー
-  const oldest = SITES.filter((s) => s.year).sort((a, b) => a.year - b.year);
-  const newestYear = Math.max(...SITES.map((s) => s.year || 0));
-  const newestCount = SITES.filter((s) => s.year === newestYear).length;
-  const multi = [...SITES].sort((a, b) => b.countries.length - a.countries.length)[0];
-  const withLat = SITES.filter((s) => s.lat != null);
-  const north = withLat.reduce((a, b) => (a.lat > b.lat ? a : b));
-  const south = withLat.reduce((a, b) => (a.lat < b.lat ? a : b));
-  const longName = [...SITES].sort((a, b) => b.name.length - a.name.length)[0];
-  const records = [
-    { i: "📜", h: "いちばん古い登録", t: `${oldest[0].year}年。最初の年には${SITES.filter((s) => s.year === oldest[0].year).length}件が一気に登録されました。`, id: oldest[0].id, n: oldest[0].name },
-    { i: "🆕", h: "いちばん新しい登録", t: `${newestYear}年に${newestCount}件が仲間入りしました。` },
-    { i: "🤝", h: "最多の国にまたがる遺産", t: `${multi.countries.length}か国で共有されています。`, id: multi.id, n: multi.name },
-    { i: "🧊", h: "最北端の世界遺産", t: `北緯${north.lat.toFixed(1)}度（${esc(north.countries.join("・"))}）`, id: north.id, n: north.name },
-    { i: "🐧", h: "最南端の世界遺産", t: `南緯${Math.abs(south.lat).toFixed(1)}度（${esc(south.countries.join("・"))}）`, id: south.id, n: south.name },
-    { i: "✍️", h: "いちばん長い名前", t: `${longName.name.length}文字あります。`, id: longName.id, n: longName.name },
-  ];
-
+  const el = document.getElementById("statsContent"), total = SITES.length;
+  const basis = `このアプリに収録している${total}件での集計です。`; // 全登録物件ではない（取得できていないものがある）
+  const NAV = [["trivia", "うんちく"], ["charts", "数とグラフ"], ["ranking", "国別ランキング"], ["records", "いちばん○○"]];
   const SEC = {
-    overview: `
-      <div class="today-box" ${todaysSite ? `onclick="openDetail(${todaysSite.id})"` : ""}>
-        <div class="today-label">🎁 今日の世界遺産（毎日変わります）</div>
-        ${todaysSite ? `
-          <div class="today-body">
-            ${todaysSite.image ? `<img class="today-img" src="${imgUrl(todaysSite.image, 300)}" alt="" onerror="this.style.display='none'">` : ""}
-            <div>
-              <div class="today-name">${esc(todaysSite.name)}</div>
-              <div class="today-sub">${esc(todaysSite.countries.join("・"))}${todaysSite.year ? " / " + todaysSite.year + "年登録" : ""}</div>
-              <div class="today-hint">タップして解説を読む →</div>
-            </div>
-          </div>` : ""}
-      </div>
-      <h2>📊 全体の数字</h2>
-      <div class="stat-cards">
-        <div class="stat-cell"><div class="num">${total}</div><div class="lbl">総物件数</div></div>
-        <div class="stat-cell"><div class="num">${Object.keys(counts).length}</div><div class="lbl">国・地域</div></div>
-        <div class="stat-cell"><div class="num">${dgr}</div><div class="lbl">危機遺産</div></div>
-        <div class="stat-cell"><div class="num">${byType.cultural}</div><div class="lbl">文化遺産</div></div>
-        <div class="stat-cell"><div class="num">${byType.natural}</div><div class="lbl">自然遺産</div></div>
-        <div class="stat-cell"><div class="num">${descCount}</div><div class="lbl">解説収録</div></div>
-      </div>
-      <h2>💡 今日のうんちく</h2>
-      <div class="trivia today-trivia"><div class="h">${todaysTrivia.h}</div><div class="t">${todaysTrivia.t}</div></div>`,
-    charts: `
-      <h2>🥧 分類の内訳</h2>
-      ${donutSVG([
-        { label: "文化遺産", value: byType.cultural, color: TYPE_COLOR.cultural },
-        { label: "自然遺産", value: byType.natural, color: TYPE_COLOR.natural },
-        { label: "複合遺産", value: byType.mixed, color: TYPE_COLOR.mixed },
-        { label: "分類不明", value: byType.unknown, color: TYPE_COLOR.unknown },
-      ].filter((s) => s.value > 0), total, "件")}
-      <h2>🗺 地域別の分布</h2>
-      ${donutSVG(regionSegs, Object.keys(regionCounts).length, "地域")}
-      <h2>📈 登録数のあゆみ</h2>
-      ${decadeChartHTML()}`,
-    ranking: `
-      <h2>🏆 国別 保有数ランキング</h2>
-      <p class="chart-note">タップするとその国の遺産一覧にジャンプします。</p>
-      ${top.map(([c, n], i) => bar(c, n, maxC, { rank: i + 1, country: c })).join("")}`,
-    records: `
-      <h2>🎖 記録コーナー</h2>
-      ${records.map((r) => `<div class="trivia ${r.id ? "clickable" : ""}" ${r.id ? `onclick="openDetail(${r.id})"` : ""}>
-        <div class="h">${r.i} ${r.h}</div>
-        ${r.n ? `<div class="t"><b>${esc(r.n)}</b></div>` : ""}
-        <div class="t">${r.t}</div></div>`).join("")}`,
-    trivia: triviaCarouselHTML(),
+    trivia: () => {
+      const i0 = Math.floor(rng("trivia" + dayKey())() * TRIVIA.length), list = [...TRIVIA.slice(i0), ...TRIVIA.slice(0, i0)];
+      return `<h2 class="h-title" style="padding-top:12px">うんちく ${TRIVIA.length}話</h2>
+        <div class="tcar" id="tcar">${list.map((t, i) => `<article class="tcard"><p class="tk">${i ? `第${(i0 + i) % TRIVIA.length + 1}話` : "今日のうんちく"}</p><h3>${t.h}</h3><p>${t.t}</p></article>`).join("")}</div>
+        <div class="tc-ctl"><button class="round-btn" id="tcPrev" aria-label="前へ"><svg class="ic"><use href="#i-left" /></svg></button><span class="cnt" id="tcCnt">1 / ${TRIVIA.length}</span>
+        <button class="round-btn" id="tcNext" aria-label="次へ"><svg class="ic"><use href="#i-right" /></svg></button><button class="btn quiet" id="tcRnd">おまかせ</button></div>
+        <h2 class="h-sec">クイズ</h2>
+        <p class="note" style="margin-bottom:12px">写真・国名・登録年から3問ずつ。何度でもあそべます。</p>
+        <button class="btn" data-act="quiz-more">3問あそぶ</button>`;
+    },
+    charts: () => {
+      const ty = {}, rg = {}, cs = countryProgress();
+      SITES.forEach((s) => { ty[s.type] = (ty[s.type] || 0) + 1; const r = regionOf(s.countries[0] || ""); rg[r] = (rg[r] || 0) + 1; });
+      const fig = (v, l) => `<div class="fig"><div class="n">${v}</div><div class="l">${l}</div></div>`;
+      return `<div class="figs" style="margin-top:8px">${fig(total, "世界遺産")}${fig(cs.length, "国・地域")}${fig(SITES.filter((s) => s.danger).length, "危機遺産")}${fig(ty.cultural, "文化遺産")}${fig(ty.natural, "自然遺産")}${fig(ty.mixed, "複合遺産")}</div>
+        <h2 class="h-sec">分類の内訳</h2>${donut([["文化遺産", "cultural"], ["自然遺産", "natural"], ["複合遺産", "mixed"], ["分類なし", "unknown"]].filter(([, k]) => ty[k]).map(([label, k]) => ({ label, value: ty[k], color: TYPE_COLOR[k] })), "分類の内訳")}
+        <h2 class="h-sec">地域の内訳</h2>${donut(Object.entries(rg).sort((a, b) => b[1] - a[1]).map(([label, value], i) => ({ label, value, color: REGION_COLORS[i] || "var(--sub)" })), "地域の内訳")}
+        <h2 class="h-sec">年代ごとの登録数</h2>${decadesHTML()}<p class="note">${basis}</p>`;
+    },
+    ranking: () => {
+      const top = countryProgress().sort((a, b) => b.total - a.total).slice(0, 20);
+      return `<h2 class="h-title" style="padding-top:12px">世界遺産が多い国</h2><p class="note" style="margin-bottom:8px">国をタップすると一覧が開きます。${basis}</p>
+        ${top.map((c, i) => barRow(`${i + 1}. ${c.name}`, c.total, top[0].total, `<b>${c.total}</b>件`, `data-country="${esc(c.name)}"`)).join("")}`;
+    },
+    records: () => {
+      const yr = SITES.filter((s) => s.year).sort((a, b) => a.year - b.year), first = yr[0].year, last = yr.at(-1).year, geo = SITES.filter((s) => s.lat != null);
+      const multi = [...SITES].sort((a, b) => b.countries.length - a.countries.length)[0], long = [...SITES].sort((a, b) => b.name.length - a.name.length)[0];
+      const north = geo.reduce((a, b) => (a.lat > b.lat ? a : b)), south = geo.reduce((a, b) => (a.lat < b.lat ? a : b));
+      const inY = (y) => yr.filter((s) => s.year === y), withP = (a) => a.find((s) => s.ph && hasJa(s)) || a[0];
+      return [
+        ["最初の登録", withP(inY(first)), `${first}年。この年は${inY(first).length}件が登録されました`],
+        ["いちばん新しい登録", withP(inY(last)), `${last}年に${inY(last).length}件が加わりました`],
+        ["いちばん多くの国にまたがる", multi, `${multi.countries.length}か国で共有`],
+        ["いちばん北", north, `北緯${north.lat.toFixed(1)}度、${north.countries.join("・")}`],
+        ["いちばん南", south, `南緯${Math.abs(south.lat).toFixed(1)}度、${south.countries.join("・")}`],
+        ["いちばん長い名前", long, `${long.name.length}文字`],
+      ].map(([h, s, t]) => `<button class="rec" data-open="${s.id}">${photo(s, 250)}<span><span class="r1">${h}</span><span class="r2">${esc(s.name)}</span><span class="r3">${esc(t)}</span></span></button>`).join("") + `<p class="note" style="margin-top:14px">${basis}</p>`;
+    },
   };
-  const NAV = [
-    ["overview", "🎁 きょう"],
-    ["charts", "🥧 グラフ"],
-    ["ranking", "🏆 ランキング"],
-    ["records", "🎖 記録"],
-    ["trivia", "💡 うんちく"],
-  ];
-
-  el.innerHTML = `
-    <div class="subnav">${NAV.map(([k, lbl]) => `<button class="subnav-btn ${statsSection === k ? "on" : ""}" data-sec="${k}">${lbl}</button>`).join("")}</div>
-    <div class="sec-body">${SEC[statsSection]}</div>`;
-
-  el.querySelectorAll(".subnav-btn").forEach((b) => {
-    b.onclick = () => { statsSection = b.dataset.sec; renderStats(); window.scrollTo(0, 0); };
-  });
-  el.querySelectorAll("[data-country]").forEach((r) => { r.onclick = () => gotoCountry(r.dataset.country); });
-  if (statsSection === "trivia") bindTriviaCarousel(el);
+  el.innerHTML = `<div class="subnav scroll-row">${NAV.map(([k, l]) => `<button class="chip ${statsSection === k ? "on" : ""}" data-stat="${k}">${l}</button>`).join("")}</div>${SEC[statsSection]()}`;
+  if (statsSection === "trivia") bindTrivia();
 }
-
-// うんちくカルーセル（横スワイプ1枚ずつ・スクロール不要で全部読める）
-function triviaCarouselHTML() {
-  const idx = daySeed() % TRIVIA.length;
-  const ordered = [...TRIVIA.slice(idx), ...TRIVIA.slice(0, idx)]; // 今日のうんちくを先頭に
-  const cards = ordered.map((t, i) => `
-    <div class="tcard ${i === 0 ? "today" : ""}">
-      <div class="tc-tag">${i === 0 ? "☀️ 今日のうんちく" : `うんちく No.${(idx + i) % TRIVIA.length + 1}`}</div>
-      <div class="tc-h">${t.h}</div>
-      <div class="tc-t">${t.t}</div>
-    </div>`).join("");
-  return `
-    <h2>💡 うんちく図鑑（全${TRIVIA.length}話）</h2>
-    <p class="chart-note">横にスワイプするか、ボタンでめくれます。</p>
-    <div class="tcarousel" id="tcar">${cards}</div>
-    <div class="tc-controls">
-      <button class="tc-btn" id="tcPrev">←</button>
-      <span class="tc-counter" id="tcCounter">1 / ${TRIVIA.length}</span>
-      <button class="tc-btn" id="tcNext">→</button>
-      <button class="tc-btn gold" id="tcRandom">🎲 ランダム</button>
-    </div>`;
-}
-function bindTriviaCarousel(root) {
-  const car = root.querySelector("#tcar");
-  const counter = root.querySelector("#tcCounter");
-  if (!car) return;
-  const N = TRIVIA.length;
-  const cardW = () => car.firstElementChild ? car.firstElementChild.offsetWidth + 10 : car.clientWidth;
+function bindTrivia() {
+  const car = document.getElementById("tcar"), cnt = document.getElementById("tcCnt"), N = TRIVIA.length;
   let cur = 0;
-  const show = () => { counter.textContent = `${cur + 1} / ${N}`; };
-  const go = (i) => {
-    cur = Math.max(0, Math.min(N - 1, i));
-    car.scrollTo({ left: cur * cardW(), behavior: "smooth" });
-    show();
-  };
-  // 指スワイプで送った場合もカウンターを同期
-  car.addEventListener("scroll", () => {
-    const i = Math.round(car.scrollLeft / cardW());
-    if (i !== cur) { cur = Math.max(0, Math.min(N - 1, i)); show(); }
-  }, { passive: true });
-  root.querySelector("#tcPrev").onclick = () => go(cur - 1);
-  root.querySelector("#tcNext").onclick = () => go(cur + 1);
-  root.querySelector("#tcRandom").onclick = () => {
-    let r = Math.floor(Math.random() * N);
-    if (r === cur) r = (r + 1) % N;
-    go(r);
-  };
-  show();
+  const w = () => car.firstElementChild.offsetWidth + 12;
+  const go = (i) => car.scrollTo({ left: Math.max(0, Math.min(N - 1, i)) * w(), behavior: "smooth" });
+  car.addEventListener("scroll", () => { cur = Math.min(N - 1, Math.round(car.scrollLeft / w())); cnt.textContent = `${cur + 1} / ${N}`; }, { passive: true });
+  document.getElementById("tcPrev").onclick = () => go(cur - 1);
+  document.getElementById("tcNext").onclick = () => go(cur + 1);
+  document.getElementById("tcRnd").onclick = () => go((cur + 1 + Math.floor(Math.random() * (N - 1))) % N);
 }
-function bar(name, val, max, opt) {
-  const pct = (val / max * 100).toFixed(0);
-  const rank = opt && opt.rank ? `<span class="brank">${opt.rank}</span>` : "";
-  const attrs = opt && opt.country
-    ? ` class="bar-row clickable" data-country="${esc(opt.country)}"`
-    : ' class="bar-row"';
-  return `<div${attrs}>${rank}<span class="bname">${esc(name)}</span>
-    <span class="btrack"><span class="bfill" style="width:${pct}%"></span></span>
-    <span class="bval">${val}</span></div>`;
-}
-// 国別ランキング → 検索タブへジャンプ
-function gotoCountry(c) {
-  state.q = ""; state.types.clear(); state.danger = state.collected = state.wish = false;
-  state.region = ""; state.country = c; state.sort = "name";
+
+function clearFilters() {
+  Object.assign(state, { q: "", danger: false, collected: false, unread: false, wish: false, region: "", country: "", sort: "name" });
+  state.types.clear();
   document.getElementById("q").value = "";
-  document.querySelectorAll(".chip").forEach((x) => x.classList.remove("on"));
-  document.getElementById("regionSelect").value = "";
-  document.getElementById("countrySelect").value = c;
+  document.querySelectorAll("#typeFilters .chip").forEach((c) => c.classList.remove("on"));
+  for (const id of ["regionSelect", "countrySelect"]) document.getElementById(id).value = "";
   document.getElementById("sortSelect").value = "name";
-  navTab("search");
-  applyFilters();
 }
-// うんちくは data/trivia.json から読み込み、each の since（解禁日 YYYY-MM-DD）が
-// 今日以前のものだけを表示する（＝毎週1本ずつ自動で増えていく）。
-// 読み込み前・オフライン時のフォールバックとして最初の12本を内蔵しておく。
+function gotoCountry(c) {
+  clearFilters();
+  state.country = c;
+  document.getElementById("countrySelect").value = c;
+  applyFilters();
+  navTab("search");
+}
+
+// data/trivia.json が読めない時の予備
 const TRIVIA_FALLBACK = [
   { h: "世界遺産のはじまり", t: "世界遺産条約は1972年に採択。1978年に最初の12件が登録されました。" },
   { h: "日本の最初", t: "日本初の登録は1993年。法隆寺地域の仏教建造物・姫路城（文化）と、屋久島・白神山地（自然）の4件です。" },
@@ -565,209 +575,87 @@ const TRIVIA_FALLBACK = [
 ];
 let TRIVIA = TRIVIA_FALLBACK;
 
-// ===== コレクション =====
-// 称号（閲覧数に応じてレベルアップ）
-const RANKS = [
-  { need: 0, icon: "🌱", name: "冒険前夜" },
-  { need: 1, icon: "👟", name: "見習いトラベラー" },
-  { need: 10, icon: "🎒", name: "かけだし探検家" },
-  { need: 30, icon: "🧭", name: "世界を歩く人" },
-  { need: 60, icon: "⛺", name: "ベテラン探検家" },
-  { need: 100, icon: "🗺", name: "世界遺産ハンター" },
-  { need: 200, icon: "🏺", name: "遺産マイスター" },
-  { need: 400, icon: "🦉", name: "世界の賢者" },
-  { need: 700, icon: "🌟", name: "レジェンド探検家" },
-  { need: 1171, icon: "👑", name: "世界遺産マスター" },
-];
-function currentRank(n) {
-  let cur = RANKS[0], next = null;
-  for (const r of RANKS) { if (n >= r.need) cur = r; else { next = r; break; } }
-  return { cur, next };
-}
-
-function renderCollection() {
-  const el = document.getElementById("collectionContent");
-  const total = SITES.length;
-  const wishIds = Object.keys(collection.wish).map(Number);
-  const doneSites = SITES.filter((s) => isDone(s.id));
-  const wishSites = SITES.filter((s) => isWish(s.id));
-  const doneCount = doneSites.length;
-  const pct = total ? (doneCount / total * 100) : 0;
-
-  // 称号
-  const { cur, next } = currentRank(doneCount);
-  const rankProg = next ? ((doneCount - cur.need) / (next.need - cur.need) * 100) : 100;
-
-  // 訪れた国・地域
-  const doneCountries = new Set(), doneRegions = new Set();
-  doneSites.forEach((s) => s.countries.forEach((c) => { doneCountries.add(c); doneRegions.add(regionOf(c)); }));
-  const allRegions = new Set(SITES.map((s) => regionOf(s.countries[0] || "")));
-
-  // 地域別・分類別の制覇率
-  const regionTotals = {}, regionDone = {};
-  SITES.forEach((s) => {
-    const r = regionOf(s.countries[0] || "");
-    regionTotals[r] = (regionTotals[r] || 0) + 1;
-    if (isDone(s.id)) regionDone[r] = (regionDone[r] || 0) + 1;
-  });
-  const typeTotals = {}, typeDone = {};
-  SITES.forEach((s) => {
-    typeTotals[s.type] = (typeTotals[s.type] || 0) + 1;
-    if (isDone(s.id)) typeDone[s.type] = (typeDone[s.type] || 0) + 1;
-  });
-
-  // 実績バッジ
-  const doneOf = (pred) => doneSites.filter(pred).length;
-  const jpTotal = SITES.filter((s) => s.countries.includes("日本")).length;
-  const ACHIEVEMENTS = [
-    { icon: "🎌", name: "はじめの一歩", desc: "1件を閲覧する", now: doneCount, need: 1 },
-    { icon: "🔟", name: "コレクター", desc: "10件を閲覧する", now: doneCount, need: 10 },
-    { icon: "🎖", name: "半世紀", desc: "50件を閲覧する", now: doneCount, need: 50 },
-    { icon: "💯", name: "3ケタの人", desc: "100件を閲覧する", now: doneCount, need: 100 },
-    { icon: "🏛", name: "文化通", desc: "文化遺産を30件", now: doneOf((s) => s.type === "cultural"), need: 30 },
-    { icon: "🌋", name: "自然派", desc: "自然遺産を10件", now: doneOf((s) => s.type === "natural"), need: 10 },
-    { icon: "🔆", name: "いいとこどり", desc: "複合遺産を5件", now: doneOf((s) => s.type === "mixed"), need: 5 },
-    { icon: "⚠️", name: "見守る人", desc: "危機遺産を5件", now: doneOf((s) => s.danger), need: 5 },
-    { icon: "🗾", name: "日本制覇", desc: `日本の${jpTotal}件すべて`, now: doneOf((s) => s.countries.includes("日本")), need: jpTotal },
-    { icon: "🧳", name: "10か国めぐり", desc: "10か国の遺産を閲覧", now: doneCountries.size, need: 10 },
-    { icon: "🌍", name: "世界一周", desc: `全${allRegions.size}地域で1件ずつ`, now: doneRegions.size, need: allRegions.size },
-    { icon: "⭐", name: "夢見る人", desc: "行きたいを10件登録", now: wishIds.length, need: 10 },
-  ];
-  const earned = ACHIEVEMENTS.filter((a) => a.now >= a.need).length;
-
-  const SEC = {
-    status: `
-      <div class="rank-card">
-        <div class="rank-icon">${cur.icon}</div>
-        <div class="rank-body">
-          <div class="rank-label">いまの称号</div>
-          <div class="rank-name">${cur.name}</div>
-          ${next
-            ? `<div class="rank-track"><div class="rank-fill" style="width:${rankProg.toFixed(0)}%"></div></div>
-               <div class="rank-next">あと <b>${next.need - doneCount}件</b> で ${next.icon} ${next.name}</div>`
-            : `<div class="rank-next">全制覇おめでとうございます！</div>`}
-        </div>
-      </div>
-      <h2>🏆 制覇状況</h2>
-      <div class="ratio-wrap">
-        <div class="ratio-num">${doneCount} <span style="font-size:16px;color:var(--muted)">/ ${total}</span></div>
-        <div class="ratio-track"><div class="ratio-fill" style="width:${pct.toFixed(1)}%"></div></div>
-        <div style="font-size:13px;color:var(--muted)">制覇率 ${pct.toFixed(1)}%</div>
-        <div class="mini-stats">
-          <div class="mini-cell"><div class="num">${doneCountries.size}</div><div class="lbl">訪れた国</div></div>
-          <div class="mini-cell"><div class="num">${doneRegions.size}<small>/${allRegions.size}</small></div><div class="lbl">訪れた地域</div></div>
-          <div class="mini-cell"><div class="num">${wishIds.length}</div><div class="lbl">行きたい</div></div>
-          <div class="mini-cell"><div class="num">${earned}<small>/${ACHIEVEMENTS.length}</small></div><div class="lbl">実績</div></div>
-        </div>
-      </div>
-      <h2>📈 地域別の制覇率</h2>
-      ${Object.keys(regionTotals).sort((a, b) => regionTotals[b] - regionTotals[a])
-        .map((r) => pctBar(r, regionDone[r] || 0, regionTotals[r])).join("")}
-      <h2>🥧 分類別の制覇率</h2>
-      ${["cultural", "natural", "mixed"].filter((t) => typeTotals[t])
-        .map((t) => pctBar(TYPE_LABEL[t], typeDone[t] || 0, typeTotals[t])).join("")}`,
-    badges: `
-      <h2>🏅 実績バッジ（${earned}/${ACHIEVEMENTS.length}）</h2>
-      <div class="ach-grid">
-        ${ACHIEVEMENTS.map((a) => {
-          const ok = a.now >= a.need;
-          const prog = Math.min(100, a.now / a.need * 100);
-          return `<div class="ach ${ok ? "earned" : ""}">
-            <div class="ach-icon">${a.icon}</div>
-            <div class="ach-name">${a.name}</div>
-            <div class="ach-desc">${a.desc}</div>
-            ${ok ? `<div class="ach-got">達成！</div>`
-                 : `<div class="ach-track"><div class="ach-fill" style="width:${prog.toFixed(0)}%"></div></div>
-                    <div class="ach-prog">${a.now}/${a.need}</div>`}
-          </div>`;
-        }).join("")}
-      </div>`,
-    done: `
-      <h2>✅ 閲覧済み（${doneCount}）</h2>
-      ${doneCount ? `<div class="card-grid" id="colDone"></div>` : '<p class="empty">まだありません。遺産の詳細から「閲覧済み」を押そう。</p>'}`,
-    wish: `
-      <h2>⭐ 行きたい（${wishIds.length}）</h2>
-      ${wishIds.length ? `<div class="card-grid" id="colWish"></div>` : '<p class="empty">まだありません。</p>'}`,
-  };
-  const NAV = [
-    ["status", "🏆 制覇状況"],
-    ["badges", `🏅 実績 ${earned}/${ACHIEVEMENTS.length}`],
-    ["done", `✅ 閲覧済み ${doneCount}`],
-    ["wish", `⭐ 行きたい ${wishIds.length}`],
-  ];
-
-  el.innerHTML = `
-    <div class="subnav">${NAV.map(([k, lbl]) => `<button class="subnav-btn ${collSection === k ? "on" : ""}" data-sec="${k}">${lbl}</button>`).join("")}</div>
-    <div class="sec-body">${SEC[collSection]}</div>`;
-
-  el.querySelectorAll(".subnav-btn").forEach((b) => {
-    b.onclick = () => { collSection = b.dataset.sec; renderCollection(); window.scrollTo(0, 0); };
-  });
-  if (collSection === "done" && doneCount) { const g = document.getElementById("colDone"); doneSites.forEach((s) => g.appendChild(cardEl(s))); }
-  if (collSection === "wish" && wishIds.length) { const g = document.getElementById("colWish"); wishSites.forEach((s) => g.appendChild(cardEl(s))); }
-}
-let collSection = "status"; // コレクションの表示セクション
-// 進捗バー（n/total と % を表示）
-function pctBar(name, val, max) {
-  const pct = max ? (val / max * 100) : 0;
-  return `<div class="bar-row"><span class="bname">${esc(name)}</span>
-    <span class="btrack"><span class="bfill" style="width:${pct.toFixed(0)}%"></span></span>
-    <span class="bval wide">${val}/${max}<small>（${pct.toFixed(0)}%）</small></span></div>`;
-}
-
 // ===== UI バインド =====
+const ACTIONS = {
+  quiz: () => startQuiz(false),
+  "quiz-more": () => startQuiz(true),
+  "quiz-next": () => { qz.i++; renderQuiz(); },
+  "quiz-close": closeQuiz,
+  random: openRandom,
+  calendar: () => { calOffset = 0; goSection("collection", "calendar"); },
+  map: () => goSection("collection", "map"),
+  search: () => navTab("search"),
+};
 function bindUI() {
-  const qEl = document.getElementById("q");
-  let t;
-  qEl.oninput = () => { clearTimeout(t); t = setTimeout(() => { state.q = qEl.value; applyFilters(); }, 200); };
+  document.addEventListener("click", (e) => {
+    const t = e.target.closest("[data-open],[data-act],[data-opt],[data-cal],[data-coll],[data-stat],[data-view],[data-country],[data-tab]");
+    if (!t || t.disabled) return;
+    const d = t.dataset;
+    if (d.open) openDetail(+d.open);
+    else if (d.act) ACTIONS[d.act]();
+    else if (d.opt) answerQuiz(+d.opt);
+    else if (d.cal) { calOffset = Math.min(0, calOffset + +d.cal); renderCollection(); }
+    else if (d.coll) { collSection = d.coll; renderCollection(); keepNav("#collectionContent"); }
+    else if (d.stat) { statsSection = d.stat; renderStats(); keepNav("#statsContent"); }
+    else if (d.view) { document.querySelectorAll("[data-view]").forEach((x) => x.classList.toggle("on", x === t)); bigMap.go(d.view); }
+    else if (d.country) gotoCountry(d.country);
+    else if (d.tab) navTab(d.tab);
+  });
+  const keepNav = (root) => { window.scrollTo(0, 0); document.querySelector(root + " .chip.on")?.scrollIntoView({ inline: "center", block: "nearest" }); };
 
+  const q = document.getElementById("q");
+  let timer;
+  q.oninput = () => { clearTimeout(timer); timer = setTimeout(() => { state.q = q.value; applyFilters(); }, 200); };
   document.querySelectorAll("#typeFilters .chip[data-type]").forEach((c) => {
-    c.onclick = () => {
-      const ty = c.dataset.type;
-      if (state.types.has(ty)) { state.types.delete(ty); c.classList.remove("on"); }
-      else { state.types.add(ty); c.classList.add("on"); }
+    c.onclick = () => { const on = c.classList.toggle("on"); state.types[on ? "add" : "delete"](c.dataset.type); applyFilters(); };
+  });
+  const toggles = { dangerChip: "danger", collectedChip: "collected", unreadChip: "unread", wishChip: "wish" };
+  const opposite = { collectedChip: "unreadChip", unreadChip: "collectedChip" }; // 「閲覧済み」と「まだ」は同時に選べない
+  for (const [id, key] of Object.entries(toggles)) {
+    document.getElementById(id).onclick = (e) => {
+      state[key] = e.currentTarget.classList.toggle("on");
+      const o = opposite[id];
+      if (state[key] && o) { state[toggles[o]] = false; document.getElementById(o).classList.remove("on"); }
       applyFilters();
     };
-  });
-  const toggleChip = (id, key) => {
-    const c = document.getElementById(id);
-    c.onclick = () => { state[key] = !state[key]; c.classList.toggle("on", state[key]); applyFilters(); };
-  };
-  toggleChip("dangerChip", "danger");
-  toggleChip("collectedChip", "collected");
-  toggleChip("wishChip", "wish");
-
+  }
   document.getElementById("regionSelect").onchange = (e) => { state.region = e.target.value; applyFilters(); };
   document.getElementById("countrySelect").onchange = (e) => { state.country = e.target.value; applyFilters(); };
   document.getElementById("sortSelect").onchange = (e) => { state.sort = e.target.value; applyFilters(); };
-
-  document.getElementById("resetBtn").onclick = () => {
-    state.q = ""; state.types.clear(); state.danger = state.collected = state.wish = false;
-    state.region = state.country = ""; state.sort = "name";
-    qEl.value = "";
-    document.querySelectorAll(".chip").forEach((c) => c.classList.remove("on"));
-    document.getElementById("regionSelect").value = "";
-    document.getElementById("countrySelect").value = "";
-    document.getElementById("sortSelect").value = "name";
-    applyFilters();
-  };
-
-  // タブ切替（履歴を積む＝戻るボタンで前のタブへ戻れる）
-  document.querySelectorAll(".tabbtn").forEach((b) => {
-    b.onclick = () => navTab(b.dataset.tab);
-  });
+  document.getElementById("resetBtn").onclick = () => { clearFilters(); applyFilters(); };
 
   document.getElementById("detailClose").onclick = closeDetail;
+  document.getElementById("quizClose").onclick = closeQuiz;
   document.getElementById("detail").onclick = (e) => { if (e.target.id === "detail") closeDetail(); };
-}
+  document.getElementById("quiz").onclick = (e) => { if (e.target.id === "quiz") closeQuiz(); };
+  document.getElementById("celebrate").onclick = hideCelebrate;
+  document.addEventListener("keydown", (e) => {
+    if (e.key !== "Escape") return;
+    if (!document.getElementById("detail").hidden) closeDetail(); else if (!document.getElementById("quiz").hidden) closeQuiz();
+  });
 
-function switchTab(tab) {
-  activeTab = tab;
-  document.querySelectorAll(".tabbtn").forEach((x) => x.classList.toggle("active", x.dataset.tab === tab));
-  document.querySelectorAll(".tab").forEach((t) => t.classList.remove("active"));
-  document.getElementById("tab-" + tab).classList.add("active");
+  let rt;
+  window.addEventListener("resize", () => { clearTimeout(rt); rt = setTimeout(() => { if (activeTab === "today") drawHomeMap(); if (activeTab === "collection" && collSection === "map") bigMap.draw(); }, 150); });
+  // 開きっぱなしで日付が変わったら「きょう」を更新
+  let day = dayKey();
+  document.addEventListener("visibilitychange", () => {
+    if (document.hidden || dayKey() === day) return;
+    day = dayKey(); sealShown = false;
+    if (activeTab === "today") renderToday();
+  });
+}
+function renderTab(tab) {
+  if (tab === "today") renderToday();
   if (tab === "stats") renderStats();
   if (tab === "collection") renderCollection();
+  if (tab === "search" && (state.collected || state.unread || state.wish)) applyFilters();
+}
+function switchTab(tab) {
+  hideCelebrate();
+  activeTab = tab;
+  document.querySelectorAll(".tabbtn").forEach((x) => { const on = x.dataset.tab === tab; x.classList.toggle("active", on); x.setAttribute("aria-current", on ? "page" : "false"); });
+  document.querySelectorAll(".tab").forEach((t) => t.classList.toggle("active", t.id === "tab-" + tab));
+  renderTab(tab);
   window.scrollTo(0, 0);
 }
 
@@ -775,9 +663,17 @@ function esc(s) {
   return String(s ?? "").replace(/[&<>"']/g, (m) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[m]));
 }
 
-// SW登録
+// SW登録。新しい版が入ったら知らせる
 if ("serviceWorker" in navigator) {
+  const had = !!navigator.serviceWorker.controller;
   window.addEventListener("load", () => navigator.serviceWorker.register("sw.js").catch(() => {}));
+  navigator.serviceWorker.addEventListener("controllerchange", () => {
+    if (!had) return;
+    const t = document.getElementById("toast");
+    t.innerHTML = '<span>新しい版になりました</span><button>更新する</button>';
+    t.hidden = false;
+    t.querySelector("button").onclick = () => location.reload();
+  });
 }
 
 init();
