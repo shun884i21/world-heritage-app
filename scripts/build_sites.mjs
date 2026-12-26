@@ -77,6 +77,29 @@ const YEAR_OVERRIDE = {
   156: 1981, // セレンゲティ国立公園（Wikidata値1960は国立公園指定年）
 };
 
+// Wikidataの行そのものがUNESCOの登録内容とずれているサイトの上書き（2026-12-26 の全件点検で判明）
+// ・1035 は 1747 と同じ公園が二重に入っていた（本来はセラード保護地域）
+// ・1100 と 1194 は、構成資産の1つ（森・寺院）の名前になっていた
+const SITE_OVERRIDE = {
+  1035: {
+    name: "セラード保護地域：ヴェアデイロス平原国立公園とエマス国立公園",
+    name_en: "Cerrado Protected Areas: Chapada dos Veadeiros and Emas National Parks",
+    type: "natural", criteria: "(x),(ix)", year: 2001, lat: -14.00569444, lon: -47.68461111,
+    en_wiki: "https://en.wikipedia.org/wiki/Chapada_dos_Veadeiros_National_Park", qid: null,
+  },
+  1100: {
+    name: "リオデジャネイロ：山と海との間のカリオカの景観群",
+    name_en: "Rio de Janeiro: Carioca Landscapes between the Mountain and the Sea",
+    type: "cultural", criteria: "(vi),(v)", year: 2012,
+  },
+  1194: {
+    name: "バリ州の文化的景観：トリ・ヒタ・カラナの哲学を表現したスバック・システム",
+    name_en: "Cultural Landscape of Bali Province: the Subak System as a Manifestation of the Tri Hita Karana Philosophy",
+    ja_wiki: "https://ja.wikipedia.org/wiki/" + encodeURIComponent("バリ州の文化的景観"),
+  },
+  1747: { name: "ペルアス川渓谷" },
+};
+
 // id ごとに最良の1アイテムを選ぶ
 const byId = new Map();
 for (const b of rows) {
@@ -124,6 +147,7 @@ for (const [id, it] of byId) {
     ja_wiki: it.ja_wiki || null,
     en_wiki: it.en_wiki || null,
     qid: it.qid,
+    ...SITE_OVERRIDE[id],
   });
 }
 sites.sort((a, b) => a.id - b.id);

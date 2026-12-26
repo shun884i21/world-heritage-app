@@ -1,6 +1,6 @@
 // 世界遺産ずかん Service Worker
 // 配信ファイルを1つでも変えたら CACHE の番号を必ず上げる（上げないと利用者に古い版が出続ける）
-const CACHE = "wh-v17";
+const CACHE = "wh-v18";
 const FONTS = "wh-fonts-1";
 const ASSETS = [
   "./",
